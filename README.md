@@ -1,6 +1,6 @@
 # DODO
 
-DODO offers functionality for working with video, audio, midi, files, input, database, inter-process communication in top of ANS Forth.
+DODO offers functionality for working with video, audio, midi, files, input, database, and inter-process communication in top of ANS Forth.
 
 DODO is built in two layers, a set of words that acts as the interface to the underlying system and has to be implemented separately for each Forth platform and a cross-platform layer built on top of it that works the same across all platforms.
 
@@ -23,30 +23,6 @@ On constrained hosts that only offer a high-level engine (a smartwatch with a Ja
 ## Built on ANS Forth
 
 DODO sits on top of ANS Forth and must never be loaded without it. Every DODO library is initialized only after the ANS Forth system (Sloth `ans.4th`) is up: its bootstrap functions rely on ANS words (for example `+FIELD`). This is a hard contract for all DODO libraries, not a convention.
-
-## Core Principles
-
-1. **The Path of Least Effort.** Interfaces use whatever approach minimizes total concepts: expose raw buffers when memory access is simplest; provide clean abstractions (e.g. `CIRCLE`, `TONE`) when raw math creates boilerplate.
-
-2. **Single Canonical Path.** Every operation has exactly one way to be performed. Alternate modes, helper variants and duplicate paths are explicitly omitted.
-
-3. **The Three-Line Rule.** All operations must initialize, execute and present results in three lines of code or fewer:
-
-   ```forth
-   \ Multimedia example
-   440 FREQ TONE       \ Line 1: play an audio tone
-   100 100 50 CIRCLE   \ Line 2: draw visual output
-   SYNC                \ Line 3: present the frame
-   ```
-
-   ```forth
-   \ IPC example
-   Z" PAYLOAD"         \ Line 1: define the message
-   CHAN-OUT POST       \ Line 2: transmit data
-   FLUSH               \ Line 3: flush the stream
-   ```
-
-4. **Zero Unnecessary Moving Parts.** Interfaces eliminate setup ceremony, handles, context creation and non-essential configuration flags.
 
 ## Layout
 
