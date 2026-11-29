@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.16...3.30)
 project(SLOTH-SDL3 LANGUAGES C)
 
 include(FetchContent)
