@@ -12,7 +12,7 @@ include(FetchContent)
 FetchContent_Declare(
 	sloth
 	GIT_REPOSITORY https://github.com/jordipbou/sloth
-	GIT_TAG 4aa78303087c32b68511fe7f096d1eb6c4ab94b3
+	GIT_TAG 714e98c9540b8aae132446da23f2eb2c46ed4aab
 	SOURCE_SUBDIR platforms/c
 	EXCLUDE_FROM_ALL
 )
