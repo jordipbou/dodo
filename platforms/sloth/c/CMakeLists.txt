@@ -4,8 +4,16 @@ if(WIN32)
 	add_compile_definitions(
 		_CRT_SECURE_NO_WARNINGS
 		_CRT_NONSTDC_NO_DEPRECATE
-		_AMD64_
 	)
+	if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+		add_compile_definitions(_AMD64_)
+	else()
+		add_compile_definitions(_X86_)
+	endif()
+	set(CMAKE_MSVC_RUNTIME_LIBRARY
+		"MultiThreaded$<$<CONFIG:Debug>:Debug>"
+		CACHE STRING "" FORCE)
+	add_compile_definitions(_MT)
 endif()
 
 include(FetchContent)
@@ -22,7 +30,8 @@ FetchContent_Declare(
 	GIT_TAG 2d232dfb5a18214e091e4f740604a19c696c9efe
 	EXCLUDE_FROM_ALL
 )
-FetchContent_MakeAvailable(sloth cpnbi)   # → sloth_lib, cpnbi_lib
+FetchContent_MakeAvailable(cpnbi)   # → cpnbi_lib
+FetchContent_MakeAvailable(sloth)   # → sloth_lib
 
 # Header-only shared base for DODO libraries (dodo_common.h).
 add_library(dodo_common INTERFACE)
