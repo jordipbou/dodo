@@ -75,6 +75,7 @@ void sloth2SDL3_RenderLine_(X* x);
 void sloth2SDL3_RenderRect_(X* x);
 void sloth2SDL3_RenderFillRect_(X* x);
 void sloth2SDL3_RenderFillRects_(X* x);
+void sloth2SDL3_RenderGeometry_(X* x);
 void sloth2SDL3_RenderPresent_(X* x);
 void sloth2SDL3_RenderDebugText_(X* x);
 void sloth2SDL3_RenderDebugTextFormati_(X* x);

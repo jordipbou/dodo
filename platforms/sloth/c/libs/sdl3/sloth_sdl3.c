@@ -1,5 +1,6 @@
 #include "sloth_sdl3.h"
 #include <dodo_common.h>
+#include <stddef.h>
 
 #define SLOTH2SDL3_CODE(w, f) sloth_code(x, w, sloth_primitive(x, &sloth2SDL3_##f##_));
 
@@ -76,6 +77,54 @@ void sloth2SDL3_GetError_(X* x) {
 void sloth2SDL3_Event_type_(X* x) { /* NOOP */ }
 void sloth2SDL3_Event_event_(X* x) { 
 	sloth_push(x, sizeof(Uint32) + sloth_pop(x));
+}
+
+void sloth2SDL3_KeyboardEvent_timestamp_(X* x) {
+	sloth_push(x,
+		offsetof(SDL_Event, key) + offsetof(SDL_KeyboardEvent, timestamp)
+		+ sloth_pop(x));
+}
+
+void sloth2SDL3_KeyboardEvent_windowID_(X* x) {
+	sloth_push(x,
+		offsetof(SDL_Event, key) + offsetof(SDL_KeyboardEvent, windowID)
+		+ sloth_pop(x));
+}
+
+void sloth2SDL3_KeyboardEvent_which_(X* x) {
+	sloth_push(x,
+		offsetof(SDL_Event, key) + offsetof(SDL_KeyboardEvent, which)
+		+ sloth_pop(x));
+}
+
+void sloth2SDL3_KeyboardEvent_scancode_(X* x) {
+	sloth_push(x,
+		offsetof(SDL_Event, key) + offsetof(SDL_KeyboardEvent, scancode)
+		+ sloth_pop(x));
+}
+
+void sloth2SDL3_KeyboardEvent_key_(X* x) {
+	sloth_push(x,
+		offsetof(SDL_Event, key) + offsetof(SDL_KeyboardEvent, key)
+		+ sloth_pop(x));
+}
+
+void sloth2SDL3_KeyboardEvent_mod_(X* x) {
+	sloth_push(x,
+		offsetof(SDL_Event, key) + offsetof(SDL_KeyboardEvent, mod)
+		+ sloth_pop(x));
+}
+
+void sloth2SDL3_KeyboardEvent_down_(X* x) {
+	sloth_push(x,
+		offsetof(SDL_Event, key) + offsetof(SDL_KeyboardEvent, down)
+		+ sloth_pop(x));
+}
+
+void sloth2SDL3_KeyboardEvent_repeat_(X* x) {
+	sloth_push(x,
+		offsetof(SDL_Event, key) + offsetof(SDL_KeyboardEvent, repeat)
+		+ sloth_pop(x));
 }
 
 void sloth2SDL3_JoyDeviceEvent_timestamp_(X* x) {
@@ -436,6 +485,19 @@ void sloth2SDL3_RenderFillRects_(X* x) {
 		? 0 : -256);
 }
 
+void sloth2SDL3_RenderGeometry_(X* x) {
+	int num_indices = (int)sloth_pop(x);
+	const int *indices = (const int *)sloth_pop(x);
+	int num_vertices = (int)sloth_pop(x);
+	const SDL_Vertex *vertices = (const SDL_Vertex *)sloth_pop(x);
+	SDL_Texture *texture = (SDL_Texture *)sloth_pop(x);
+	SDL_Renderer *renderer = (SDL_Renderer *)sloth_pop(x);
+	sloth_push(x,
+		SDL_RenderGeometry(renderer, texture, vertices,
+			num_vertices, indices, num_indices)
+		? 0 : -256);
+}
+
 void sloth2SDL3_RenderPresent_(X* x) {
 	sloth_push(x, 
 		SDL_RenderPresent((SDL_Renderer *)sloth_pop(x))
@@ -718,6 +780,9 @@ void sloth_bootstrap_SDL3(X* x) {
 	/* SDL_events.h */
 	sloth_constant(x, SDL_EVENT_QUIT, "SDL-EVENT-QUIT");
 
+	sloth_constant(x, SDL_EVENT_KEY_DOWN, "SDL-EVENT-KEY-DOWN");
+	sloth_constant(x, SDL_EVENT_KEY_UP, "SDL-EVENT-KEY-UP");
+
 	sloth_constant(x, SDL_EVENT_JOYSTICK_ADDED, "SDL-EVENT-JOYSTICK-ADDED");
 	sloth_constant(x, SDL_EVENT_JOYSTICK_REMOVED, "SDL-EVENT-JOYSTICK-REMOVED");
 	sloth_constant(x, SDL_EVENT_JOYSTICK_UPDATE_COMPLETE, "SDL-EVENT-JOYSTICK-UPDATE-COMPLETE");
@@ -731,6 +796,17 @@ void sloth_bootstrap_SDL3(X* x) {
 	sloth_constant(x, sizeof(SDL_Event), "SDL-Event"); 
 	SLOTH2SDL3_CODE("SDL-Event.type", Event_type);
 	SLOTH2SDL3_CODE("SDL-Event.event", Event_event);
+
+	sloth_constant(x, sizeof(SDL_KeyboardEvent), "SDL-KeyboardEvent");
+	SLOTH2SDL3_CODE("SDL-KeyboardEvent.type", Event_type);
+	SLOTH2SDL3_CODE("SDL-KeyboardEvent.timestamp", KeyboardEvent_timestamp);
+	SLOTH2SDL3_CODE("SDL-KeyboardEvent.windowID", KeyboardEvent_windowID);
+	SLOTH2SDL3_CODE("SDL-KeyboardEvent.which", KeyboardEvent_which);
+	SLOTH2SDL3_CODE("SDL-KeyboardEvent.scancode", KeyboardEvent_scancode);
+	SLOTH2SDL3_CODE("SDL-KeyboardEvent.key", KeyboardEvent_key);
+	SLOTH2SDL3_CODE("SDL-KeyboardEvent.mod", KeyboardEvent_mod);
+	SLOTH2SDL3_CODE("SDL-KeyboardEvent.down", KeyboardEvent_down);
+	SLOTH2SDL3_CODE("SDL-KeyboardEvent.repeat", KeyboardEvent_repeat);
 
 	sloth_constant(x, sizeof(SDL_JoyDeviceEvent), "SDL-JoyDeviceEvent");
 	SLOTH2SDL3_CODE("SDL-JoyDeviceEvent.type", Event_type);
@@ -950,6 +1026,7 @@ void sloth_bootstrap_SDL3(X* x) {
 	SLOTH2SDL3_CODE("SDL-RenderRect", RenderRect);
 	SLOTH2SDL3_CODE("SDL-RenderFillRect", RenderFillRect);
 	SLOTH2SDL3_CODE("SDL-RenderFillRects", RenderFillRects);
+	SLOTH2SDL3_CODE("SDL-RenderGeometry", RenderGeometry);
 	SLOTH2SDL3_CODE("SDL-RenderPresent", RenderPresent);
 	SLOTH2SDL3_CODE("SDL-RenderDebugText", RenderDebugText);
 	SLOTH2SDL3_CODE("SDL-RenderDebugTextFormati", RenderDebugTextFormati);
@@ -1015,6 +1092,26 @@ void sloth_bootstrap_SDL3(X* x) {
 		"BEGIN-STRUCTURE SDL-FPoint "
 		" SFFIELD: SDL-FPoint.x "
 		" SFFIELD: SDL-FPoint.y "
+		"END-STRUCTURE");
+
+	sloth_evaluate(x,
+		"BEGIN-STRUCTURE SDL-FColor "
+		"  SFFIELD: SDL-FColor.r "
+		"  SFFIELD: SDL-FColor.g "
+		"  SFFIELD: SDL-FColor.b "
+		"  SFFIELD: SDL-FColor.a "
+		"END-STRUCTURE");
+
+	sloth_evaluate(x,
+		"BEGIN-STRUCTURE SDL-Vertex "
+		"  SFFIELD: SDL-Vertex.x "
+		"  SFFIELD: SDL-Vertex.y "
+		"  SFFIELD: SDL-Vertex.r "
+		"  SFFIELD: SDL-Vertex.g "
+		"  SFFIELD: SDL-Vertex.b "
+		"  SFFIELD: SDL-Vertex.a "
+		"  SFFIELD: SDL-Vertex.u "
+		"  SFFIELD: SDL-Vertex.v "
 		"END-STRUCTURE");
 
 	/* SDL_stdinc.h */

@@ -42,7 +42,9 @@ target_link_libraries(dodo
 	sloth_geninput_lib
 	sloth_system_lib
 )
-target_compile_definitions(dodo PRIVATE ROOT_PATH="")
+target_compile_definitions(dodo PRIVATE
+	ROOT_PATH=""
+	SLOTH_DICTIONARY_SIZE=${SLOTH_DICTIONARY_SIZE})
 add_custom_command(TARGET dodo POST_BUILD
 	COMMAND ${CMAKE_COMMAND} -E copy_directory
 	  ${sloth_SOURCE_DIR}/4th

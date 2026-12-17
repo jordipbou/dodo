@@ -6,7 +6,7 @@
 #include <sloth_geninput.h>
 #include <sloth_system.h>
 
-#define SLOTH_APP_INIT			SLOTH_LAST_USER_VAR+sCELL
+#define SLOTH_APP_INIT			SLOTH_USER_AREA_BYTES
 #define SLOTH_APP_EVENT			SLOTH_APP_INIT+sCELL
 #define SLOTH_APP_ITERATE		SLOTH_APP_EVENT+sCELL
 #define SLOTH_APP_QUIT			SLOTH_APP_ITERATE+sCELL
@@ -72,7 +72,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 	cpnbi_init();
 
 	/* Bootstrap SLOTH. */
-	ctx = sloth_new();
+	ctx = sloth_create(512, SLOTH_DICTIONARY_SIZE, SLOTH_LAST_USED_VAR);
 
 	sloth_bootstrap(ctx);
 	sloth_bootstrap_file_word_set(ctx);
@@ -171,8 +171,15 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result)
 	/* SDL will clean up the window/renderer for us. */
 	CELL err;
 
-	err = sloth_catch(ctx, sloth_user_get(ctx, SLOTH_APP_QUIT));
-	if (err != 0) {
-		/* TODO Manage the exception in some good way !!! */
+	(void)appstate;
+	(void)result;
+
+	if (!ctx) return;
+	err = sloth_user_get(ctx, SLOTH_APP_QUIT);
+	if (err) {
+		err = sloth_catch(ctx, err);
+		if (err) show_exception(ctx, err, NULL);
 	}
+	sloth_free(ctx);
+	ctx = NULL;
 }
