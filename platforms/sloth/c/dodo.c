@@ -57,10 +57,8 @@ void defaultAppEvent(X* x) {
 }
 
 void defaultAppIterate(X* x) {
+	SDL_Delay(1);
 	sloth_push(x, SDL_APP_CONTINUE);
-}
-
-void defaultAppQuit(X* x) {
 }
 
 
@@ -110,7 +108,14 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 	iterate = sloth_find_word(ctx, "APPITERATE");
 	quit = sloth_find_word(ctx, "APPQUIT");
 
-	if (event || iterate || quit) {
+	if (quit) {
+		sloth_user_set(ctx, SLOTH_APP_QUIT,
+			sloth_get_xt(ctx, quit));
+	} else {
+		sloth_user_set(ctx, SLOTH_APP_QUIT, 0);
+	}
+
+	if (event || iterate) {
 		sloth_user_set(ctx,
 			SLOTH_APP_EVENT,
 			event ?
@@ -123,16 +128,10 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 				sloth_get_xt(ctx, iterate)
 				: sloth_primitive(ctx, &defaultAppIterate));
 
-		sloth_user_set(ctx,
-			SLOTH_APP_QUIT,
-			quit ?
-				sloth_get_xt(ctx, quit)
-				: sloth_primitive(ctx, &defaultAppQuit));
-
 		return SDL_APP_CONTINUE;
-	} else {
-		return SDL_APP_SUCCESS;
 	}
+
+	return SDL_APP_SUCCESS;
 }
 
 /* This function runs when a new event (mouse input, */

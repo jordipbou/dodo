@@ -1,3 +1,5 @@
+require quotations.4th
+
 \ -- Event helpers
 
 create (events-event) SDL-Event allot
@@ -83,12 +85,11 @@ variable (joystick-hat)
 
 \ Gives basic joystick add/remove handling.
 : joystick-add-remove ( event -- )
-	SDL-INIT-JOYSTICK SDL-WasInit 0= if
-		SDL-INIT-JOYSTICK SDL-Init throw
-	then
-
 	>r r@ SDL-Event.type l@ CASE
 		SDL-EVENT-JOYSTICK-ADDED OF
+			SDL-INIT-JOYSTICK SDL-WasInit 0= if
+				SDL-INIT-JOYSTICK SDL-Init throw
+			then
 			(joystick-id) @ 0= if
 				r@ SDL-JoyDeviceEvent.which l@ SDL-OpenJoystick
 				?dup if
@@ -101,7 +102,10 @@ variable (joystick-hat)
 				then
 			then
 		ENDOF
-		SDL-EVENT-JOYSTICK-REMOVED OF 
+		SDL-EVENT-JOYSTICK-REMOVED OF
+			SDL-INIT-JOYSTICK SDL-WasInit 0= if
+				SDL-INIT-JOYSTICK SDL-Init throw
+			then
 			(joystick-id) @ if
 				r@ SDL-JoyDeviceEvent.which l@
 				(joystick-id) @ SDL-GetJoystickID = if
@@ -116,6 +120,7 @@ variable (joystick-hat)
 \ This can be rewritten by the user if needed, but
 \ this will allow basic event handling of adding/removing
 \ joysticks.
+[UNDEFINED] appevent [IF]
 : appevent
 	dup joystick-add-remove
 	SDL-Event.type l@ SDL-EVENT-QUIT = if
@@ -124,6 +129,7 @@ variable (joystick-hat)
 		SDL-APP-CONTINUE
 	then
 ;
+[THEN]
 
 \ -- Audio helpers
 
@@ -177,19 +183,23 @@ create (audio-spec) SDL-AudioSpec allot
 \ Default appiterate for the case that a sound is played
 \ and no appiterate word has been defined, to allow the
 \ sound to be played until it ends.
+[UNDEFINED] appiterate [IF]
 : appiterate
 	SDL-INIT-AUDIO SDL-WasInit if
-		(audio-stream) @ SDL-GetAudioStreamAvailable -256 = if
-			SDL-GetError type cr
-		else
-			0= if
-				SDL-APP-SUCCESS
+		(audio-stream) @ ?dup if
+			SDL-GetAudioStreamAvailable -256 = if
+				SDL-GetError type cr
+			else
+				0= if
+					SDL-APP-SUCCESS exit
+				then
 			then
 		then
 	then
-	
+	10 SDL-Delay
 	SDL-APP-CONTINUE
 ;
+[THEN]
 
 : audio-close
 	SDL-INIT-AUDIO SDL-WasInit if
@@ -269,7 +279,9 @@ variable (tray-entry) 0 (tray-entry) !
 
 \ -- Default app quit for all systems
 
+[UNDEFINED] appquit [IF]
 : appquit
 	audio-close
 	tray-destroy
 ;
+[THEN]
