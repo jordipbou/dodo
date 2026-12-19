@@ -5,6 +5,7 @@
 #include <sloth_sdl3.h>
 #include <sloth_geninput.h>
 #include <sloth_system.h>
+#include <sloth_graphics.h>
 
 #define SLOTH_APP_INIT			SLOTH_USER_AREA_BYTES
 #define SLOTH_APP_EVENT			SLOTH_APP_INIT+sCELL
@@ -14,7 +15,7 @@
 #define SLOTH_WINDOW				SLOTH_APP_QUIT+sCELL
 #define SLOTH_RENDERER			SLOTH_WINDOW+sCELL
 
-#define SLOTH_LAST_USED_VAR	SLOTH_RENDERER+sCELL
+#define SLOTH_LAST_USED_VAR	DODO_GRAPHICS_USER_AREA_SIZE
 
 #define SDL_MAIN_USE_CALLBACKS
 #include <SDL3/SDL.h>
@@ -90,6 +91,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 	sloth_bootstrap_SDL3(ctx);
 	sloth_bootstrap_geninput(ctx);
 	dodo_bootstrap_system(ctx);
+	dodo_bootstrap_graphics(ctx);
 
 	if (argc == 1) {
 		err = sloth_include(ctx, "main.4th");
@@ -179,6 +181,7 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result)
 		err = sloth_catch(ctx, err);
 		if (err) show_exception(ctx, err, NULL);
 	}
+	dodo_graphics_shutdown(ctx);
 	sloth_free(ctx);
 	ctx = NULL;
 }

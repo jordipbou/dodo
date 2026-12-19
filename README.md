@@ -29,7 +29,9 @@ DODO sits on top of ANS Forth and must never be loaded without it. Every DODO li
   - `libs/sdl3/` — SDL3-backed video, audio and input.
   - `libs/geninput/` — input generation from code (keyboard)
   - `libs/system/` — host shell and directory access.
+  - `libs/graphics/` — the display, Raster and Geometry API on SDL3.
 - `4th/dodo/` — cross-platform Forth layer (`media.4th`, `sqlite.4th`, `media_examples/`, `sdl3_examples/`).
+- `tests/` — Forth smoke tests (`graphics.4th`, `display.4th`).
 
 ### System (v1)
 

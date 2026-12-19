@@ -40,6 +40,7 @@ target_include_directories(dodo_common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 add_subdirectory(libs/sdl3)         # → sloth_sdl3_lib (sistema o vendido)
 add_subdirectory(libs/geninput)     # → sloth_geninput_lib
 add_subdirectory(libs/system)       # → sloth_system_lib
+add_subdirectory(libs/graphics)     # → sloth_graphics_lib
 
 # file(COPY ${sloth_SOURCE_DIR}/4th/ DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/4th)
 
@@ -50,6 +51,7 @@ target_link_libraries(dodo
 	sloth_sdl3_lib
 	sloth_geninput_lib
 	sloth_system_lib
+	sloth_graphics_lib
 )
 target_compile_definitions(dodo PRIVATE
 	ROOT_PATH=""
@@ -63,3 +65,21 @@ add_custom_command(TARGET dodo POST_BUILD
 		$<TARGET_FILE_DIR:dodo>/4th
 	COMMENT "Copying 4th/ next to the dodo executable"
 )
+
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+	enable_testing()
+	add_test(NAME dodo_graphics
+		COMMAND $<TARGET_FILE:dodo>
+			${CMAKE_CURRENT_SOURCE_DIR}/../../../tests/graphics.4th
+		WORKING_DIRECTORY $<TARGET_FILE_DIR:dodo>)
+	set_tests_properties(dodo_graphics PROPERTIES
+		PASS_REGULAR_EXPRESSION "DODO-GRAPHICS-OK")
+
+	add_test(NAME dodo_display
+		COMMAND $<TARGET_FILE:dodo>
+			${CMAKE_CURRENT_SOURCE_DIR}/../../../tests/display.4th
+		WORKING_DIRECTORY $<TARGET_FILE_DIR:dodo>)
+	set_tests_properties(dodo_display PROPERTIES
+		ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
+		PASS_REGULAR_EXPRESSION "DODO-DISPLAY-OK")
+endif()
