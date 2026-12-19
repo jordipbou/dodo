@@ -3,19 +3,24 @@
 
 #include <sloth.h>
 
-/* DODO graphics words.
+/* DODO graphics.
  *
- * The display is an implicit singleton on targets that have one. It is
- * created on first display use (DISPLAY-SIZE!, BEGIN-FRAME). Rasters work
- * without a display. Colours are opaque cells built by RGB; TRANSPARENT is
- * the one reserved colour RGB never returns.
+ * The DODO graphics API is Forth-first: its words, state and geometry
+ * live in 4th/dodo/graphics.4th and are shared by every DODO host. This
+ * native library only binds the host display capability that ANS Forth
+ * cannot provide: it opens the SDL3 window/renderer/texture, presents a
+ * Forth-owned ARGB8888 pixel buffer and closes it again.
  *
- * Handles are opaque cells for objects allocated by RASTER-NEW, CAMERA-NEW
- * and VIEWPORT-NEW and freed by DESTROY. 0 is never a valid handle.
+ * Native primitives registered by dodo_bootstrap_graphics:
+ *   (GFX-OPEN)    ( w h -- ior )  open or resize the display
+ *   (GFX-PRESENT) ( addr -- ior ) present w*h ARGB8888 pixels at addr
+ *   (GFX-CLOSE)   ( -- )          destroy the display
  *
- * DODO_GRAPHICS_USER_VAR is the per-VM user-area cell that holds the
- * graphics state pointer. Hosts that call dodo_bootstrap_graphics must
- * allocate at least DODO_GRAPHICS_USER_AREA_SIZE bytes of user area.
+ * dodo_bootstrap_graphics reserves DODO_GRAPHICS_USER_VAR in the user
+ * area (for the native display state), registers the primitives and
+ * includes dodo/graphics.4th. Hosts that call it must allocate at least
+ * DODO_GRAPHICS_USER_AREA_SIZE bytes of user area and must call
+ * dodo_graphics_shutdown before freeing the VM.
  *
  * Contract -- MUST be called only after ANS Forth (ans.4th) has been
  * loaded. The guard is the dictionary, so the call is idempotent and

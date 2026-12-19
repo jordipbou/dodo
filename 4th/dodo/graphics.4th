@@ -1,0 +1,1431 @@
+\ DODO graphics API in shared ANS Forth.
+\ Native layer: only (GFX-OPEN), (GFX-PRESENT) and (GFX-CLOSE).
+\ Everything else (colours, rasters, frame/display state, viewports,
+\ cameras, transforms, lighting, clipping, culling and rasterization)
+\ lives here and is shared by every DODO host.
+
+require locals.4th
+
+\ -- Colours ---------------------------------------------
+
+-1 constant TRANSPARENT
+0 constant NO-FLIP
+1 constant FLIP-H
+2 constant FLIP-V
+255 24 lshift constant OPAQUE-WORD
+
+: CLAMP8 ( n -- 0..255 )
+	dup 0< if drop 0 else dup 255 > if drop 255 then then
+;
+
+: RGB ( r g b -- color )
+	{: r g b :}
+	r CLAMP8 g CLAMP8 b CLAMP8
+	swap 8 lshift or swap 16 lshift or
+;
+
+: COLOR>RGB ( color -- r g b )
+	dup 16 rshift 255 and
+	swap dup 8 rshift 255 and swap 255 and
+;
+
+: PACK-COLOR ( color -- word )
+	dup -1 = if drop 0 else OPAQUE-WORD or then
+;
+
+: UNPACK-COLOR ( word -- color )
+	dup 0= if drop -1 else 16777215 and then
+;
+
+\ -- Data structures -------------------------------------
+
+BEGIN-STRUCTURE raster
+	FIELD: r-kind
+	FIELD: r-w
+	FIELD: r-h
+	FIELD: r-pix
+	FIELD: r-depth
+END-STRUCTURE
+
+BEGIN-STRUCTURE camera
+	FIELD: c-kind
+	FFIELD: c-px
+	FFIELD: c-py
+	FFIELD: c-pz
+	FFIELD: c-rx
+	FFIELD: c-ry
+	FFIELD: c-rz
+	FFIELD: c-ux
+	FFIELD: c-uy
+	FFIELD: c-uz
+	FFIELD: c-fx
+	FFIELD: c-fy
+	FFIELD: c-fz
+	FIELD: c-persp
+	FFIELD: c-visible
+	FFIELD: c-fovy
+	FFIELD: c-near
+	FFIELD: c-far
+END-STRUCTURE
+
+BEGIN-STRUCTURE viewport
+	FIELD: v-kind
+	FIELD: v-x
+	FIELD: v-y
+	FIELD: v-w
+	FIELD: v-h
+	FIELD: v-camera
+END-STRUCTURE
+
+BEGIN-STRUCTURE vertex
+	FFIELD: vt-x
+	FFIELD: vt-y
+	FFIELD: vt-z
+	FFIELD: vt-nx
+	FFIELD: vt-ny
+	FFIELD: vt-nz
+	FIELD: vt-color
+END-STRUCTURE
+
+BEGIN-STRUCTURE pvert
+	FFIELD: p-x
+	FFIELD: p-y
+	FFIELD: p-z
+	FFIELD: p-r
+	FFIELD: p-g
+	FFIELD: p-b
+END-STRUCTURE
+
+BEGIN-STRUCTURE svert
+	FFIELD: s-sx
+	FFIELD: s-sy
+	FFIELD: s-z
+	FFIELD: s-r
+	FFIELD: s-g
+	FFIELD: s-b
+END-STRUCTURE
+
+BEGIN-STRUCTURE light
+	FFIELD: li-ambient
+	FFIELD: li-diffuse
+	FFIELD: li-dirx
+	FFIELD: li-diry
+	FFIELD: li-dirz
+END-STRUCTURE
+
+BEGIN-STRUCTURE scope
+	FIELD: sc-kind
+	FIELD: sc-raster
+	FIELD: sc-vp-def
+	FIELD: sc-vp-x
+	FIELD: sc-vp-y
+	FIELD: sc-vp-w
+	FIELD: sc-vp-h
+	FIELD: sc-camera
+	FALIGNED 16 FLOATS +FIELD sc-model
+	FALIGNED light +FIELD sc-light
+END-STRUCTURE
+
+\ -- State -----------------------------------------------
+
+variable display-open?  0 display-open? !
+variable display-w
+variable display-h
+variable display-buf   0 display-buf !
+variable display-depth 0 display-depth !
+variable frame?        0 frame? !
+
+variable target-kind   0 target-kind !
+variable target-raster 0 target-raster !
+
+variable vp-default? 1 vp-default? !
+variable vp-x 0 vp-x !
+variable vp-y 0 vp-y !
+variable vp-w 0 vp-w !
+variable vp-h 0 vp-h !
+variable active-camera 0 active-camera !
+
+variable tgt-w
+variable tgt-h
+variable tgt-pix
+variable tgt-depth
+
+variable cur-vx
+variable cur-vy
+variable cur-vw
+variable cur-vh
+
+variable cl-x0
+variable cl-y0
+variable cl-x1
+variable cl-y1
+
+variable in-geometry? 0 in-geometry? !
+variable pending-count 0 pending-count !
+create pending 3 vertex * allot
+fvariable cur-nx
+fvariable cur-ny
+fvariable cur-nz
+variable cur-color
+
+create model 16 floats allot
+create mat-op 16 floats allot
+create mat-scratch 16 floats allot
+create mat-a 16 floats allot
+create mat-b 16 floats allot
+create mat-c 16 floats allot
+create mat-out 16 floats allot
+create mat-nm 9 floats allot
+
+create cur-light light allot
+create (default-camera) camera allot
+create current-cam camera allot
+
+create poly-a pvert 8 * allot
+create poly-b pvert 8 * allot
+create scr-verts svert 8 * allot
+create tri-wp 9 floats allot
+create tri-col 9 floats allot
+create tri-nrm 3 floats allot
+create rt 40 floats allot
+variable rt-x0
+variable rt-x1
+variable rt-y0
+variable rt-y1
+variable rt-va
+variable rt-vb
+variable rt-vc
+variable rp-x
+variable rp-y
+variable tri-smooth?
+
+variable scope-depth 0 scope-depth !
+create scope-pool scope 64 * allot
+
+variable clip-keep? 0 clip-keep? !
+fvariable clip-plane
+variable clip-out 0 clip-out !
+variable clip-pin 0 clip-pin !
+variable clip-cin 0 clip-cin !
+
+\ Scratch floats
+fvariable t0 fvariable t1 fvariable t2 fvariable t3
+fvariable t4 fvariable t5 fvariable t6 fvariable t7
+fvariable t8 fvariable t9 fvariable t10 fvariable t11
+fvariable t12 fvariable t13 fvariable t14 fvariable t15
+fvariable vx fvariable vy fvariable vz
+fvariable vn-len variable vn-a
+fvariable vec-ax fvariable vec-ay fvariable vec-az
+fvariable lc-factor fvariable lc-r fvariable lc-g fvariable lc-b
+fvariable ct
+fvariable pcx fvariable pcy
+fvariable pea fvariable peb fvariable pec
+fvariable piz fvariable pz
+fvariable pr fvariable pg fvariable pb
+fvariable rt-minx fvariable rt-maxx
+fvariable rt-miny fvariable rt-maxy
+variable mm-c variable mm-r
+
+3.14159265358979323846e fconstant PI
+
+: VEC-NORMALIZE ( addr -- flag )
+	vn-a !
+	vn-a @ f@ fdup f*
+	vn-a @ 1 floats + f@ fdup f* f+
+	vn-a @ 2 floats + f@ fdup f* f+ fsqrt
+	fdup 1.0e-12 f<
+	if fdrop 0 exit then
+	vn-len f!
+	vn-a @ f@ vn-len f@ f/ vn-a @ f!
+	vn-a @ 1 floats + f@ vn-len f@ f/ vn-a @ 1 floats + f!
+	vn-a @ 2 floats + f@ vn-len f@ f/ vn-a @ 2 floats + f!
+	-1
+;
+
+: VEC3-COPY ( src dst -- )
+	{: s d :}
+	s f@ d f!
+	s 1 floats + f@ d 1 floats + f!
+	s 2 floats + f@ d 2 floats + f!
+;
+
+: VEC3-NEGATE ( addr -- )
+	{: a :}
+	a f@ fnegate a f!
+	a 1 floats + f@ fnegate a 1 floats + f!
+	a 2 floats + f@ fnegate a 2 floats + f!
+;
+
+: MAT-ZERO ( addr -- )
+	{: a :}
+	16 0 do 0.0e a i floats + f! loop
+;
+
+: MAT-IDENTITY ( addr -- )
+	{: a :}
+	a MAT-ZERO
+	1.0e a f!
+	1.0e a 5 floats + f!
+	1.0e a 10 floats + f!
+	1.0e a 15 floats + f!
+;
+
+: MAT-MUL ( a b out -- )
+	{: a b out :}
+	4 0 do
+		i mm-c !
+		4 0 do
+			i mm-r !
+			0.0e
+			4 0 do
+				a i 4 * mm-r @ + floats + f@
+				b mm-c @ 4 * i + floats + f@
+				f* f+
+			loop
+			mat-scratch mm-c @ 4 * mm-r @ + floats + f!
+		loop
+	loop
+	mat-scratch out 16 floats move
+;
+
+: MAT-TRANSFORM-POINT ( m src dst -- )
+	{: m s d :}
+	m f@ s f@ f*
+	m 4 floats + f@ s 1 floats + f@ f* f+
+	m 8 floats + f@ s 2 floats + f@ f* f+
+	m 12 floats + f@ f+ t0 f!
+	m 1 floats + f@ s f@ f*
+	m 5 floats + f@ s 1 floats + f@ f* f+
+	m 9 floats + f@ s 2 floats + f@ f* f+
+	m 13 floats + f@ f+ t1 f!
+	m 2 floats + f@ s f@ f*
+	m 6 floats + f@ s 1 floats + f@ f* f+
+	m 10 floats + f@ s 2 floats + f@ f* f+
+	m 14 floats + f@ f+ t2 f!
+	t0 f@ d f!
+	t1 f@ d 1 floats + f!
+	t2 f@ d 2 floats + f!
+;
+
+: NORMAL-MATRIX ( m -- )
+	\ inverse transpose of the upper 3x3, row-major, in mat-nm
+	{: m :}
+	m f@ t0 f!            \ a00
+	m 4 floats + f@ t1 f! \ a01
+	m 8 floats + f@ t2 f! \ a02
+	m 1 floats + f@ t3 f! \ a10
+	m 5 floats + f@ t4 f! \ a11
+	m 9 floats + f@ t5 f! \ a12
+	m 2 floats + f@ t6 f! \ a20
+	m 6 floats + f@ t7 f! \ a21
+	m 10 floats + f@ t8 f! \ a22
+	\ c00 = a11*a22 - a12*a21
+	t4 f@ t8 f@ f* t5 f@ t7 f@ f* f- mat-nm f!
+	\ c01 = -(a10*a22 - a12*a20)
+	t3 f@ t8 f@ f* t5 f@ t6 f@ f* f- fnegate mat-nm 1 floats + f!
+	\ c02 = a10*a21 - a11*a20
+	t3 f@ t7 f@ f* t4 f@ t6 f@ f* f- mat-nm 2 floats + f!
+	\ c10 = -(a01*a22 - a02*a21)
+	t1 f@ t8 f@ f* t2 f@ t7 f@ f* f- fnegate mat-nm 3 floats + f!
+	\ c11 = a00*a22 - a02*a20
+	t0 f@ t8 f@ f* t2 f@ t6 f@ f* f- mat-nm 4 floats + f!
+	\ c12 = -(a00*a21 - a01*a20)
+	t0 f@ t7 f@ f* t1 f@ t6 f@ f* f- fnegate mat-nm 5 floats + f!
+	\ c20 = a01*a12 - a02*a11
+	t1 f@ t5 f@ f* t2 f@ t4 f@ f* f- mat-nm 6 floats + f!
+	\ c21 = -(a00*a12 - a02*a10)
+	t0 f@ t5 f@ f* t2 f@ t3 f@ f* f- fnegate mat-nm 7 floats + f!
+	\ c22 = a00*a11 - a01*a10
+	t0 f@ t4 f@ f* t1 f@ t3 f@ f* f- mat-nm 8 floats + f!
+	\ det = a00*c00 + a01*c01 + a02*c02
+	m f@ mat-nm f@ f*
+	m 4 floats + f@ mat-nm 1 floats + f@ f*
+	f+ m 8 floats + f@ mat-nm 2 floats + f@ f* f+ t9 f!
+	t9 f@ fabs 1.0e-12 f< if
+		\ fall back to the upper 3x3
+		m f@ mat-nm f!
+		m 4 floats + f@ mat-nm 1 floats + f!
+		m 8 floats + f@ mat-nm 2 floats + f!
+		m 1 floats + f@ mat-nm 3 floats + f!
+		m 5 floats + f@ mat-nm 4 floats + f!
+		m 9 floats + f@ mat-nm 5 floats + f!
+		m 2 floats + f@ mat-nm 6 floats + f!
+		m 6 floats + f@ mat-nm 7 floats + f!
+		m 10 floats + f@ mat-nm 8 floats + f!
+	else
+		9 0 do mat-nm i floats + f@ t9 f@ f/ mat-nm i floats + f! loop
+	then
+;
+
+: TRANSFORM-NORMAL ( nm src dst -- )
+	{: nm s d :}
+	nm f@ s f@ f* nm 1 floats + f@ s 1 floats + f@ f* f+
+	nm 2 floats + f@ s 2 floats + f@ f* f+ t0 f!
+	nm 3 floats + f@ s f@ f* nm 4 floats + f@ s 1 floats + f@ f* f+
+	nm 5 floats + f@ s 2 floats + f@ f* f+ t1 f!
+	nm 6 floats + f@ s f@ f* nm 7 floats + f@ s 1 floats + f@ f* f+
+	nm 8 floats + f@ s 2 floats + f@ f* f+ t2 f!
+	t0 f@ d f!
+	t1 f@ d 1 floats + f!
+	t2 f@ d 2 floats + f!
+;
+
+\ -- Display, targets and frames -------------------------
+
+: FILL-PIXELS ( addr count word -- )
+	{: a n w :}
+	n 0 ?do w a i 4 * + l! loop
+;
+
+: FILL-DEPTH-FAR ( addr count -- )
+	{: a n :}
+	n 0 ?do 1.0e30 a i floats + f! loop
+;
+
+: TRY-ALLOC ( n -- addr|0 )
+	allocate if drop 0 then
+;
+
+: ALLOC ( n -- addr )
+	allocate throw
+;
+
+: VALID-OBJ? ( handle kind -- flag )
+	{: h k :}
+	h 0<> if h @ k = else 0 then
+;
+
+: LOAD-TARGET ( -- )
+	target-kind @ 0= if -256 throw then
+	target-kind @ 1 = if
+		display-open? @ 0= if -256 throw then
+		display-w @ tgt-w !
+		display-h @ tgt-h !
+		display-buf @ tgt-pix !
+		display-depth @ tgt-depth !
+	else
+		target-kind @ 2 = if
+			target-raster @ dup 1 VALID-OBJ? 0= if drop -256 throw then
+			dup r-w @ tgt-w !
+			dup r-h @ tgt-h !
+			dup r-pix @ tgt-pix !
+			r-depth @ tgt-depth !
+		else
+			-256 throw
+		then
+	then
+;
+
+: GET-ACTIVE-CAMERA ( -- cam )
+	active-camera @ ?dup if
+		dup 2 VALID-OBJ? 0= if -256 throw then
+	else
+		(default-camera)
+	then
+;
+
+: LOAD-ACTIVE-CAMERA ( -- )
+	GET-ACTIVE-CAMERA current-cam camera move
+;
+
+: CAMERA-VALID? ( cam -- flag )
+	2 VALID-OBJ?
+;
+
+: CAMERA-DEFAULT ( cam -- )
+	{: cam :}
+	2 cam c-kind !
+	0.0e cam c-px f!
+	0.0e cam c-py f!
+	1.0e cam c-pz f!
+	1.0e cam c-rx f!
+	0.0e cam c-ry f!
+	0.0e cam c-rz f!
+	0.0e cam c-ux f!
+	1.0e cam c-uy f!
+	0.0e cam c-uz f!
+	0.0e cam c-fx f!
+	0.0e cam c-fy f!
+	-1.0e cam c-fz f!
+	0 cam c-persp !
+	0.0e cam c-visible f!
+	PI 3.0e f/ cam c-fovy f!
+	0.1e cam c-near f!
+	100.0e cam c-far f!
+;
+
+: RESET-LIGHT ( -- )
+	1.0e cur-light li-ambient f!
+	0.0e cur-light li-diffuse f!
+	0.0e cur-light li-dirx f!
+	1.0e cur-light li-diry f!
+	0.0e cur-light li-dirz f!
+;
+
+: RESET-FRAME-STATE ( -- )
+	1 vp-default? !
+	0 vp-x !
+	0 vp-y !
+	0 vp-w !
+	0 vp-h !
+	0 active-camera !
+	model MAT-IDENTITY
+	RESET-LIGHT
+	0 in-geometry? !
+	0 pending-count !
+	0.0e cur-nx f!
+	0.0e cur-ny f!
+	1.0e cur-nz f!
+	16777215 cur-color !
+;
+
+\ -- Native display helpers ------------------------------
+
+( -- no Forth helper for native primitives; called directly )
+\ -- Placeholder inserted below in next section --
+
+\ -- Native display and frame lifecycle -------------------
+
+: FREE-DISPLAY-BUFFERS ( -- )
+	display-buf @ ?dup if free drop then
+	display-depth @ ?dup if free drop then
+	0 display-buf !
+	0 display-depth !
+;
+
+: OPEN-DISPLAY-BUFFERS ( w h -- )
+	{: w h :}
+	w 0 <= h 0 <= or if -256 throw then
+	w h * 4 * ALLOC display-buf !
+	w h * FLOATS ALLOC display-depth !
+	display-buf @ w h * 4 * erase
+	display-depth @ w h * FILL-DEPTH-FAR
+	w display-w !
+	h display-h !
+	-1 display-open? !
+;
+
+: DISPLAY-SIZE! ( w h -- )
+	{: w h :}
+	w 0 <= h 0 <= or if -256 throw then
+	w h (GFX-OPEN) throw
+	display-open? @ w display-w @ = and h display-h @ = and
+	if
+	else
+		FREE-DISPLAY-BUFFERS
+		w h OPEN-DISPLAY-BUFFERS
+	then
+;
+
+: CLEAR-TARGET-DEPTH-ALL ( -- )
+	LOAD-TARGET
+	tgt-depth @ tgt-w @ tgt-h @ * FILL-DEPTH-FAR
+;
+
+: BEGIN-FRAME ( -- )
+	frame? @ if -256 throw then
+	display-open? @ 0= if 640 480 DISPLAY-SIZE! then
+	-1 frame? !
+	1 target-kind !
+	0 target-raster !
+	RESET-FRAME-STATE
+	CLEAR-TARGET-DEPTH-ALL
+;
+
+: END-FRAME ( -- )
+	frame? @ 0= if -256 throw then
+	LOAD-TARGET
+	display-buf @ (GFX-PRESENT)
+	0 frame? !
+	0 target-kind !
+	0 target-raster !
+	RESET-FRAME-STATE
+	if -256 throw then
+;
+
+: CLEAR ( color -- )
+	{: color :}
+	LOAD-TARGET
+	target-kind @ 1 = color -1 = and if
+	else
+		tgt-pix @ tgt-w @ tgt-h @ * color PACK-COLOR FILL-PIXELS
+	then
+;
+
+: PIXEL! ( x y color -- )
+	{: x y color :}
+	LOAD-TARGET
+	x 0< y 0< or x tgt-w @ >= or y tgt-h @ >= or
+	target-kind @ 1 = color -1 = and or
+	if
+	else
+		color PACK-COLOR tgt-pix @ y tgt-w @ * x + 4 * + l!
+	then
+;
+
+: PIXEL@ ( x y -- color )
+	{: x y :}
+	LOAD-TARGET
+	x 0< y 0< or x tgt-w @ >= or y tgt-h @ >= or
+	if TRANSPARENT
+	else tgt-pix @ y tgt-w @ * x + 4 * + l@ UNPACK-COLOR
+	then
+;
+
+variable cam-op
+variable b-sxi
+variable b-syi
+variable b-dxi
+variable b-dyi
+
+: BLIT ( src sx sy sw sh dx dy flags -- )
+	{: src sx sy sw sh dx dy flags :}
+	src 1 VALID-OBJ? 0= if -256 throw then
+	LOAD-TARGET
+	target-kind @ 2 = target-raster @ src = and
+	flags 3 invert and 0<> or
+	sw 0 <= or sh 0 <= or
+	if
+	else
+	sh 0 ?do
+		flags 2 and if sh 1- i - else i then sy + b-syi !
+		i dy + b-dyi !
+		b-dyi @ 0< b-dyi @ tgt-h @ >= or if
+		else
+			sw 0 ?do
+				flags 1 and if sw 1- i - else i then sx + b-sxi !
+				i dx + b-dxi !
+				b-sxi @ 0< b-sxi @ src r-w @ >= or
+				b-dxi @ 0< or b-dxi @ tgt-w @ >= or if
+				else
+					b-syi @ 0< b-syi @ src r-h @ >= or if
+					else
+						src r-pix @ b-syi @ src r-w @ * b-sxi @ + 4 * + l@
+						?dup if
+							tgt-pix @ b-dyi @ tgt-w @ * b-dxi @ + 4 * + l!
+						then
+					then
+				then
+			loop
+		then
+	loop
+	then
+;
+
+\ -- Rasters and object lifetimes -------------------------
+
+variable nr
+variable np
+variable nd
+
+: RASTER-NEW ( w h -- raster )
+	{: w h :}
+	w 0 <= h 0 <= or if 0 exit then
+	raster TRY-ALLOC ?dup 0= if 0 exit then nr !
+	w h * 4 * TRY-ALLOC ?dup 0= if
+		nr @ free drop 0 nr ! 0 exit
+	then np !
+	w h * FLOATS TRY-ALLOC ?dup 0= if
+		np @ free drop nr @ free drop 0 nr ! 0 exit
+	then nd !
+	1 nr @ r-kind !
+	w nr @ r-w !
+	h nr @ r-h !
+	np @ nr @ r-pix !
+	nd @ nr @ r-depth !
+	np @ w h * 4 * erase
+	nd @ w h * FILL-DEPTH-FAR
+	nr @
+;
+
+: DESTROY ( handle -- )
+	{: h :}
+	h 0= if exit then
+	h @ 1 = if
+		h r-pix @ ?dup if free drop then
+		h r-depth @ ?dup if free drop then
+		0 h !
+		h free drop
+	else
+		h @ 2 = h @ 3 = or if
+			0 h !
+			h free drop
+		then
+	then
+;
+
+: CAMERA-NEW ( -- camera )
+	camera TRY-ALLOC ?dup 0= if 0 exit then
+	dup CAMERA-DEFAULT
+;
+
+\ -- Views, scopes and state save/restore ------------------
+
+: PUSH-SCOPE ( -- slot )
+	scope-depth @ 64 >= if -256 throw then
+	scope-depth @ scope * scope-pool + {: slot :}
+	scope-depth @ 1+ scope-depth !
+	target-kind @ slot sc-kind !
+	target-raster @ slot sc-raster !
+	vp-default? @ slot sc-vp-def !
+	vp-x @ slot sc-vp-x !
+	vp-y @ slot sc-vp-y !
+	vp-w @ slot sc-vp-w !
+	vp-h @ slot sc-vp-h !
+	active-camera @ slot sc-camera !
+	model slot sc-model 16 floats move
+	cur-light slot sc-light light move
+	slot
+;
+
+: POP-SCOPE-RESTORE ( slot -- )
+	{: slot :}
+	slot sc-kind @ target-kind !
+	slot sc-raster @ target-raster !
+	slot sc-vp-def @ vp-default? !
+	slot sc-vp-x @ vp-x !
+	slot sc-vp-y @ vp-y !
+	slot sc-vp-w @ vp-w !
+	slot sc-vp-h @ vp-h !
+	slot sc-camera @ active-camera !
+	slot sc-model model 16 floats move
+	slot sc-light cur-light light move
+	scope-depth @ 1- scope-depth !
+;
+
+: RUN-SCOPED ( slot xt -- )
+	swap >r
+	catch
+	r> POP-SCOPE-RESTORE
+	if throw then
+;
+
+: CLEAR-TARGET-DEPTH-RECT ( x y w h -- )
+	{: x y w h :}
+	LOAD-TARGET
+	x 0 max cl-x0 !
+	y 0 max cl-y0 !
+	x w + tgt-w @ min cl-x1 !
+	y h + tgt-h @ min cl-y1 !
+	cl-x0 @ cl-x1 @ >= cl-y0 @ cl-y1 @ >= or
+	if
+	else
+		cl-y1 @ cl-y0 @ ?do
+			tgt-depth @ i tgt-w @ * cl-x0 @ + floats +
+			cl-x1 @ cl-x0 @ - FILL-DEPTH-FAR
+		loop
+	then
+;
+
+: COMPUTE-VIEWPORT ( -- flag )
+	vp-default? @ if
+		0 cur-vx ! 0 cur-vy !
+		tgt-w @ cur-vw ! tgt-h @ cur-vh !
+		-1
+	else
+		vp-x @ cl-x0 ! vp-y @ cl-y0 !
+		vp-x @ vp-w @ + cl-x1 !
+		vp-y @ vp-h @ + cl-y1 !
+		cl-x0 @ 0 max cl-x0 !
+		cl-y0 @ 0 max cl-y0 !
+		cl-x1 @ tgt-w @ min cl-x1 !
+		cl-y1 @ tgt-h @ min cl-y1 !
+		cl-x1 @ cl-x0 @ <= cl-y1 @ cl-y0 @ <= or if 0 exit then
+		cl-x0 @ cur-vx ! cl-y0 @ cur-vy !
+		cl-x1 @ cl-x0 @ - cur-vw !
+		cl-y1 @ cl-y0 @ - cur-vh !
+		-1
+	then
+;
+
+: WITH-RASTER ( raster xt -- )
+	{: r xt :}
+	r 1 VALID-OBJ? 0= if -256 throw then
+	PUSH-SCOPE
+	2 target-kind !
+	r target-raster !
+	xt RUN-SCOPED
+;
+
+: VIEWPORT-NEW ( x y w h camera -- viewport )
+	{: x y w h cam :}
+	cam 0<> if cam 2 VALID-OBJ? 0= if -256 throw then then
+	viewport TRY-ALLOC ?dup 0= if 0 exit then
+	3 over v-kind !
+	x over v-x !
+	y over v-y !
+	w over v-w !
+	h over v-h !
+	cam over v-camera !
+;
+
+: WITH-VIEWPORT ( viewport xt -- )
+	{: vp xt :}
+	vp 3 VALID-OBJ? 0= if -256 throw then
+	vp v-camera @ ?dup if 2 VALID-OBJ? 0= if -256 throw then then
+	LOAD-TARGET
+	PUSH-SCOPE
+	0 vp-default? !
+	vp v-x @ vp-x !
+	vp v-y @ vp-y !
+	vp v-w @ vp-w !
+	vp v-h @ vp-h !
+	vp v-camera @ active-camera !
+	vp v-x @ vp v-y @ vp v-w @ vp v-h @ CLEAR-TARGET-DEPTH-RECT
+	xt RUN-SCOPED
+;
+
+: WITH-CAMERA ( camera xt -- )
+	{: cam xt :}
+	cam 2 VALID-OBJ? 0= if -256 throw then
+	PUSH-SCOPE
+	cam active-camera !
+	xt RUN-SCOPED
+;
+
+: WITH-TRANSFORM ( xt -- )
+	{: xt :}
+	PUSH-SCOPE
+	xt RUN-SCOPED
+;
+
+\ -- Camera words ----------------------------------------
+
+: CAMERA-POSITION! ( cam -- ) ( F: x y z -- )
+	{: cam :}
+	cam CAMERA-VALID? 0= if -256 throw then
+	t2 f! t1 f! t0 f!
+	t0 f@ cam c-px f!
+	t1 f@ cam c-py f!
+	t2 f@ cam c-pz f!
+;
+
+: LOOK-AT ( cam -- ) ( F: tx ty tz -- )
+	cam-op !
+	cam-op @ CAMERA-VALID? 0= if -256 throw then
+	t2 f! t1 f! t0 f!
+	t0 f@ cam-op @ c-px f@ f- t3 f!
+	t1 f@ cam-op @ c-py f@ f- t4 f!
+	t2 f@ cam-op @ c-pz f@ f- t5 f!
+	t3 f@ fdup f* t4 f@ fdup f* f+ t5 f@ fdup f* f+ fsqrt t6 f!
+	t6 f@ 1.0e-12 f< if exit then
+	t3 f@ t6 f@ f/ t3 f!
+	t4 f@ t6 f@ f/ t4 f!
+	t5 f@ t6 f@ f/ t5 f!
+	t5 f@ fnegate t7 f!
+	0.0e t8 f!
+	t3 f@ t9 f!
+	t7 f@ fdup f* t8 f@ fdup f* f+ t9 f@ fdup f* f+ fsqrt t6 f!
+	t6 f@ 1.0e-12 f< if exit then
+	t7 f@ t6 f@ f/ t7 f!
+	t8 f@ t6 f@ f/ t8 f!
+	t9 f@ t6 f@ f/ t9 f!
+	t8 f@ t5 f@ f* t9 f@ t4 f@ f* f- t10 f!
+	t9 f@ t3 f@ f* t7 f@ t5 f@ f* f- t11 f!
+	t7 f@ t4 f@ f* t8 f@ t3 f@ f* f- t12 f!
+	t3 f@ cam-op @ c-fx f! t4 f@ cam-op @ c-fy f! t5 f@ cam-op @ c-fz f!
+	t7 f@ cam-op @ c-rx f! t8 f@ cam-op @ c-ry f! t9 f@ cam-op @ c-rz f!
+	t10 f@ cam-op @ c-ux f! t11 f@ cam-op @ c-uy f! t12 f@ cam-op @ c-uz f!
+;
+
+: CAMERA-POSE! ( cam transform-addr -- )
+	{: cam addr :}
+	cam CAMERA-VALID? 0= if -256 throw then
+	addr 0= if -256 throw then
+	addr 12 floats + cam c-px 3 floats move
+	addr cam c-rx 3 floats move
+	cam c-rx VEC-NORMALIZE 0= if -256 throw then
+	addr 4 floats + cam c-ux 3 floats move
+	cam c-ux VEC-NORMALIZE 0= if -256 throw then
+	addr 8 floats + cam c-fx 3 floats move
+	cam c-fx VEC-NORMALIZE 0= if -256 throw then
+	cam c-fx VEC3-NEGATE
+;
+
+: CAMERA-EULER! ( cam -- ) ( F: yaw pitch roll -- )
+	{: cam :}
+	cam CAMERA-VALID? 0= if -256 throw then
+	t2 f! t1 f! t0 f!
+	mat-a MAT-ZERO
+	mat-b MAT-ZERO
+	mat-c MAT-ZERO
+	1.0e mat-a 5 floats + f!
+	1.0e mat-a 15 floats + f!
+	1.0e mat-b f!
+	1.0e mat-b 15 floats + f!
+	1.0e mat-c 10 floats + f!
+	1.0e mat-c 15 floats + f!
+	t0 f@ fcos t3 f!
+	t0 f@ fsin t4 f!
+	t1 f@ fcos t5 f!
+	t1 f@ fsin t6 f!
+	t2 f@ fcos t7 f!
+	t2 f@ fsin t8 f!
+	t3 f@ mat-a f!
+	t3 f@ mat-a 10 floats + f!
+	t4 f@ fnegate mat-a 2 floats + f!
+	t4 f@ mat-a 8 floats + f!
+	t5 f@ mat-b 5 floats + f!
+	t5 f@ mat-b 10 floats + f!
+	t6 f@ mat-b 6 floats + f!
+	t6 f@ fnegate mat-b 9 floats + f!
+	t7 f@ mat-c f!
+	t7 f@ mat-c 5 floats + f!
+	t8 f@ mat-c 1 floats + f!
+	t8 f@ fnegate mat-c 4 floats + f!
+	mat-a mat-b mat-op MAT-MUL
+	mat-op mat-c mat-out MAT-MUL
+	mat-out cam c-rx 3 floats move
+	mat-out 4 floats + cam c-ux 3 floats move
+	mat-out 8 floats + cam c-fx 3 floats move
+	cam c-fx VEC3-NEGATE
+	cam c-rx VEC-NORMALIZE drop
+	cam c-ux VEC-NORMALIZE drop
+	cam c-fx VEC-NORMALIZE drop
+;
+
+: CAMERA-ORTHO ( cam -- ) ( F: visible-size -- )
+	{: cam :}
+	cam CAMERA-VALID? 0= if -256 throw then
+	t0 f! 0 cam c-persp ! t0 f@ cam c-visible f!
+;
+
+: CAMERA-PERSPECTIVE ( cam -- ) ( F: fovy -- )
+	{: cam :}
+	cam CAMERA-VALID? 0= if -256 throw then
+	t0 f! 1 cam c-persp ! t0 f@ cam c-fovy f!
+;
+
+: CAMERA-CLIP ( cam -- ) ( F: near far -- )
+	{: cam :}
+	cam CAMERA-VALID? 0= if -256 throw then
+	t1 f! t0 f!
+	t0 f@ cam c-near f!
+	t1 f@ cam c-far f!
+;
+
+: CAMERA-FORWARD ( cam -- ) ( F: -- x y z )
+	{: cam :}
+	cam CAMERA-VALID? 0= if -256 throw then
+	cam c-fx f@ cam c-fy f@ cam c-fz f@
+;
+
+: CAMERA-RIGHT ( cam -- ) ( F: -- x y z )
+	{: cam :}
+	cam CAMERA-VALID? 0= if -256 throw then
+	cam c-rx f@ cam c-ry f@ cam c-rz f@
+;
+
+: CAMERA-UP ( cam -- ) ( F: -- x y z )
+	{: cam :}
+	cam CAMERA-VALID? 0= if -256 throw then
+	cam c-ux f@ cam c-uy f@ cam c-uz f@
+;
+
+: LIGHT! ( F: ambient diffuse lx ly lz -- )
+	cur-light li-dirz f!
+	cur-light li-diry f!
+	cur-light li-dirx f!
+	cur-light li-diffuse f!
+	cur-light li-ambient f!
+	cur-light li-dirx VEC-NORMALIZE 0= if
+		0.0e cur-light li-dirx f!
+		1.0e cur-light li-diry f!
+		0.0e cur-light li-dirz f!
+	then
+;
+
+\ -- Transforms ------------------------------------------
+
+: TRANSLATE ( F: x y z -- )
+	mat-op MAT-IDENTITY
+	mat-op 14 floats + f!
+	mat-op 13 floats + f!
+	mat-op 12 floats + f!
+	model mat-op model MAT-MUL
+;
+
+: SCALE ( F: sx sy sz -- )
+	mat-op MAT-IDENTITY
+	mat-op 10 floats + f!
+	mat-op 5 floats + f!
+	mat-op 0 floats + f!
+	model mat-op model MAT-MUL
+;
+
+: ROTATE ( F: angle ax ay az -- )
+	t3 f! t2 f! t1 f! t0 f!
+	t1 f@ fdup f* t2 f@ fdup f* f+ t3 f@ fdup f* f+ fsqrt t4 f!
+	t4 f@ 1.0e-12 f< if exit then
+	t1 f@ t4 f@ f/ t1 f!
+	t2 f@ t4 f@ f/ t2 f!
+	t3 f@ t4 f@ f/ t3 f!
+	t0 f@ fcos t5 f!
+	t0 f@ fsin t6 f!
+	1.0e t5 f@ f- t7 f!
+	mat-op MAT-IDENTITY
+	t7 f@ t1 f@ f* t1 f@ f* t5 f@ f+ mat-op f!
+	t7 f@ t1 f@ f* t2 f@ f* t6 f@ t3 f@ f* f+ mat-op 1 floats + f!
+	t7 f@ t1 f@ f* t3 f@ f* t6 f@ t2 f@ f* f- mat-op 2 floats + f!
+	t7 f@ t1 f@ f* t2 f@ f* t6 f@ t3 f@ f* f- mat-op 4 floats + f!
+	t7 f@ t2 f@ f* t2 f@ f* t5 f@ f+ mat-op 5 floats + f!
+	t7 f@ t2 f@ f* t3 f@ f* t6 f@ t1 f@ f* f+ mat-op 6 floats + f!
+	t7 f@ t1 f@ f* t3 f@ f* t6 f@ t2 f@ f* f+ mat-op 8 floats + f!
+	t7 f@ t2 f@ f* t3 f@ f* t6 f@ t1 f@ f* f- mat-op 9 floats + f!
+	t7 f@ t3 f@ f* t3 f@ f* t5 f@ f+ mat-op 10 floats + f!
+	model mat-op model MAT-MUL
+;
+
+: TRANSFORM-SAVE ( addr -- )
+	dup 0= if -256 throw then
+	model swap 16 floats move
+;
+
+: TRANSFORM-MUL ( addr -- )
+	dup 0= if -256 throw then
+	mat-op 16 floats move
+	model mat-op model MAT-MUL
+;
+
+\ -- Geometry --------------------------------------------
+
+variable proj-persp? 0 proj-persp? !
+fvariable proj-f
+fvariable proj-aspect
+fvariable proj-half-w
+fvariable proj-half-h
+variable clip-n 0 clip-n !
+
+: FCEIL ( F: x -- x' )
+	fnegate floor fnegate
+;
+
+: VERTEX-AT ( i -- addr )
+	vertex * pending +
+;
+
+: PVERT-AT ( base i -- addr )
+	pvert * +
+;
+
+: SV-AT ( i -- addr )
+	svert * scr-verts +
+;
+
+: VN ( F: nx ny nz -- )
+	cur-nz f! cur-ny f! cur-nx f!
+;
+
+: VC ( color -- )
+	cur-color !
+;
+
+: V-STORE ( addr -- )
+	{: a :}
+	vx f@ a vt-x f!
+	vy f@ a vt-y f!
+	vz f@ a vt-z f!
+	cur-nx f@ a vt-nx f!
+	cur-ny f@ a vt-ny f!
+	cur-nz f@ a vt-nz f!
+	cur-color @ a vt-color !
+;
+
+: V ( F: x y z -- )
+	vz f! vy f! vx f!
+	pending-count @ 3 >= if exit then
+	pending-count @ VERTEX-AT V-STORE
+	pending-count @ 1+ pending-count !
+;
+
+: LIT-COLOR ( naddr color dst -- )
+	{: n color dst :}
+	color -1 = if
+		0.0e dst f!
+		0.0e dst 1 floats + f!
+		0.0e dst 2 floats + f!
+	else
+		n f@ cur-light li-dirx f@ f*
+		n 1 floats + f@ cur-light li-diry f@ f* f+
+		n 2 floats + f@ cur-light li-dirz f@ f* f+
+		0.0e fmax
+		cur-light li-diffuse f@ f*
+		cur-light li-ambient f@ f+
+		lc-factor f!
+		color COLOR>RGB
+		s>f 255.0e f/ lc-factor f@ f* 0.0e fmax 1.0e fmin lc-b f!
+		s>f 255.0e f/ lc-factor f@ f* 0.0e fmax 1.0e fmin lc-g f!
+		s>f 255.0e f/ lc-factor f@ f* 0.0e fmax 1.0e fmin lc-r f!
+		lc-r f@ dst f!
+		lc-g f@ dst 1 floats + f!
+		lc-b f@ dst 2 floats + f!
+	then
+;
+
+: WORLD-NORMAL ( -- flag )
+	tri-wp 3 floats + f@ tri-wp f@ f- t0 f!
+	tri-wp 4 floats + f@ tri-wp 1 floats + f@ f- t1 f!
+	tri-wp 5 floats + f@ tri-wp 2 floats + f@ f- t2 f!
+	tri-wp 6 floats + f@ tri-wp f@ f- t3 f!
+	tri-wp 7 floats + f@ tri-wp 1 floats + f@ f- t4 f!
+	tri-wp 8 floats + f@ tri-wp 2 floats + f@ f- t5 f!
+	t1 f@ t5 f@ f* t2 f@ t4 f@ f* f- tri-nrm f!
+	t2 f@ t3 f@ f* t0 f@ t5 f@ f* f- tri-nrm 1 floats + f!
+	t0 f@ t4 f@ f* t1 f@ t3 f@ f* f- tri-nrm 2 floats + f!
+	tri-nrm VEC-NORMALIZE
+;
+
+: PVERT-COPY ( src dst -- )
+	pvert move
+;
+
+: PVERT-INTERSECT ( prev cur dst -- )
+	{: prev cur dst :}
+	clip-plane f@ prev p-z f@ f-
+	cur p-z f@ prev p-z f@ f-
+	f/ ct f!
+	prev p-x f@ ct f@ cur p-x f@ prev p-x f@ f- f* f+ dst p-x f!
+	prev p-y f@ ct f@ cur p-y f@ prev p-y f@ f- f* f+ dst p-y f!
+	clip-plane f@ dst p-z f!
+	prev p-r f@ ct f@ cur p-r f@ prev p-r f@ f- f* f+ dst p-r f!
+	prev p-g f@ ct f@ cur p-g f@ prev p-g f@ f- f* f+ dst p-g f!
+	prev p-b f@ ct f@ cur p-b f@ prev p-b f@ f- f* f+ dst p-b f!
+;
+
+: PVERT-IN? ( addr -- flag )
+	p-z f@ clip-plane f@
+	clip-keep? @ if f< 0= else fswap f< 0= then
+;
+
+: CLIP-EDGE ( prev cur dst -- )
+	{: prev cur dst :}
+	prev PVERT-IN? clip-pin !
+	cur PVERT-IN? clip-cin !
+	clip-cin @ if
+		clip-pin @ 0= if
+			prev cur dst clip-out @ PVERT-AT PVERT-INTERSECT
+			clip-out @ 1+ clip-out !
+		then
+		cur dst clip-out @ PVERT-AT PVERT-COPY
+		clip-out @ 1+ clip-out !
+	else
+		clip-pin @ if
+			prev cur dst clip-out @ PVERT-AT PVERT-INTERSECT
+			clip-out @ 1+ clip-out !
+		then
+	then
+;
+
+: CLIP-POLY ( src n dst keep? -- m ) ( F: plane -- )
+	{: src n dst keep :}
+	clip-plane f!
+	keep clip-keep? !
+	0 clip-out !
+	n 0 ?do
+		src i 1- n + n mod pvert * +
+		src i pvert * +
+		dst
+		CLIP-EDGE
+	loop
+	clip-out @
+;
+
+: SETUP-PROJECTION ( -- flag )
+	0.0e current-cam c-near f@ f< 0= if 0 exit then
+	current-cam c-near f@ current-cam c-far f@ f< 0= if 0 exit then
+	current-cam c-persp @ if
+		0.0e current-cam c-fovy f@ f< 0= if 0 exit then
+		current-cam c-fovy f@ PI f< 0= if 0 exit then
+		current-cam c-fovy f@ 2.0e f/ t0 f!
+		t0 f@ fsin t0 f@ fcos f/
+		1.0e fswap f/ proj-f f!
+		cur-vw @ s>f cur-vh @ s>f f/ proj-aspect f!
+		-1 proj-persp? !
+		-1
+	else
+		0 proj-persp? !
+		0.0e current-cam c-visible f@ f<
+		if current-cam c-visible f@
+		else cur-vh @ s>f
+		then
+		2.0e f/ proj-half-h f!
+		cur-vw @ s>f cur-vh @ s>f f/ proj-aspect f!
+		proj-half-h f@ proj-aspect f@ f* proj-half-w f!
+		-1
+	then
+;
+
+: PROJECT-VERT ( pa sa -- )
+	{: pa sa :}
+	proj-persp? @ if
+		pa p-x f@ proj-f f@ f*
+		pa p-z f@ proj-aspect f@ f* f/ sa s-sx f!
+		pa p-y f@ proj-f f@ f*
+		pa p-z f@ f/ sa s-sy f!
+	else
+		pa p-x f@ proj-half-w f@ f/ sa s-sx f!
+		pa p-y f@ proj-half-h f@ f/ sa s-sy f!
+	then
+	pa p-z f@ sa s-z f!
+	pa p-r f@ sa s-r f!
+	pa p-g f@ sa s-g f!
+	pa p-b f@ sa s-b f!
+;
+
+: POLY-AREA ( n -- ) ( F: -- area )
+	{: n :}
+	0.0e
+	n 0 ?do
+		i SV-AT s-sx f@
+		i 1+ n mod SV-AT s-sy f@ f* f+
+		i 1+ n mod SV-AT s-sx f@
+		i SV-AT s-sy f@ f* f-
+	loop
+;
+
+: SCREEN-X ( F: nx -- sx )
+	1.0e f+ 0.5e f* cur-vw @ s>f f* cur-vx @ s>f f+
+;
+
+: SCREEN-Y ( F: ny -- sy )
+	1.0e fswap f- 0.5e f* cur-vh @ s>f f* cur-vy @ s>f f+
+;
+
+: TO-SCREEN ( n -- )
+	{: n :}
+	n 0 ?do
+		i SV-AT dup s-sx f@ SCREEN-X dup s-sx f!
+		dup s-sy f@ SCREEN-Y dup s-sy f!
+		drop
+	loop
+;
+
+: MAKE-CAMERA-PVERT ( i -- )
+	{: i :}
+	tri-wp i 3 * floats + f@ current-cam c-px f@ f- t0 f!
+	tri-wp i 3 * floats + 1 floats + f@ current-cam c-py f@ f- t1 f!
+	tri-wp i 3 * floats + 2 floats + f@ current-cam c-pz f@ f- t2 f!
+	current-cam c-rx f@ t0 f@ f*
+	current-cam c-ry f@ t1 f@ f* f+
+	current-cam c-rz f@ t2 f@ f* f+ t3 f!
+	current-cam c-ux f@ t0 f@ f*
+	current-cam c-uy f@ t1 f@ f* f+
+	current-cam c-uz f@ t2 f@ f* f+ t4 f!
+	current-cam c-fx f@ t0 f@ f*
+	current-cam c-fy f@ t1 f@ f* f+
+	current-cam c-fz f@ t2 f@ f* f+ t5 f!
+	tri-col i 3 * floats + f@ t6 f!
+	tri-col i 3 * floats + 1 floats + f@ t7 f!
+	tri-col i 3 * floats + 2 floats + f@ t8 f!
+	poly-a i pvert * +
+	dup p-x t3 f@ f!
+	dup p-y t4 f@ f!
+	dup p-z t5 f@ f!
+	dup p-r t6 f@ f!
+	dup p-g t7 f@ f!
+	p-b t8 f@ f!
+;
+
+: RT@ ( i -- ) ( F: -- r )
+	rt swap floats + f@
+;
+
+: RT! ( i -- ) ( F: r -- )
+	rt swap floats + f!
+;
+
+: LOAD-TRI-SV ( a b c -- )
+	{: a b c :}
+	a s-sx f@ 0 RT!
+	a s-sy f@ 1 RT!
+	b s-sx f@ 2 RT!
+	b s-sy f@ 3 RT!
+	c s-sx f@ 4 RT!
+	c s-sy f@ 5 RT!
+	a s-z f@ 6 RT!
+	b s-z f@ 7 RT!
+	c s-z f@ 8 RT!
+	a s-r f@ 9 RT!
+	a s-g f@ 10 RT!
+	a s-b f@ 11 RT!
+	b s-r f@ 12 RT!
+	b s-g f@ 13 RT!
+	b s-b f@ 14 RT!
+	c s-r f@ 15 RT!
+	c s-g f@ 16 RT!
+	c s-b f@ 17 RT!
+	2 RT@ 0 RT@ f- 5 RT@ 1 RT@ f- f*
+	4 RT@ 0 RT@ f- 3 RT@ 1 RT@ f- f* f-
+	18 RT!
+	proj-persp? @ if
+		1.0e 6 RT@ f/ 19 RT!
+		1.0e 7 RT@ f/ 20 RT!
+		1.0e 8 RT@ f/ 21 RT!
+		9 RT@ 19 RT@ f* 22 RT!
+		10 RT@ 19 RT@ f* 23 RT!
+		11 RT@ 19 RT@ f* 24 RT!
+		12 RT@ 20 RT@ f* 25 RT!
+		13 RT@ 20 RT@ f* 26 RT!
+		14 RT@ 20 RT@ f* 27 RT!
+		15 RT@ 21 RT@ f* 28 RT!
+		16 RT@ 21 RT@ f* 29 RT!
+		17 RT@ 21 RT@ f* 30 RT!
+	then
+;
+
+: F->COLOR ( F: r g b -- color )
+	255.0e f* 0.5e f+ f>s 0 max 255 min
+	255.0e f* 0.5e f+ f>s 0 max 255 min
+	255.0e f* 0.5e f+ f>s 0 max 255 min
+	16 lshift swap 8 lshift or or
+;
+
+: RASTER-PIXEL ( x y -- )
+	rp-y !
+	rp-x !
+	rp-x @ s>f 0.5e f+ pcx f!
+	rp-y @ s>f 0.5e f+ pcy f!
+	2 RT@ pcx f@ f- 5 RT@ pcy f@ f- f*
+	4 RT@ pcx f@ f- 3 RT@ pcy f@ f- f* f- pea f!
+	4 RT@ pcx f@ f- 1 RT@ pcy f@ f- f*
+	0 RT@ pcx f@ f- 5 RT@ pcy f@ f- f* f- peb f!
+	0 RT@ pcx f@ f- 3 RT@ pcy f@ f- f*
+	2 RT@ pcx f@ f- 1 RT@ pcy f@ f- f* f- pec f!
+	pea f@ 18 RT@ f* 0.0e f< if exit then
+	peb f@ 18 RT@ f* 0.0e f< if exit then
+	pec f@ 18 RT@ f* 0.0e f< if exit then
+	pea f@ 18 RT@ f/ t0 f!
+	peb f@ 18 RT@ f/ t1 f!
+	pec f@ 18 RT@ f/ t2 f!
+	proj-persp? @ if
+		t0 f@ 19 RT@ f* t1 f@ 20 RT@ f* f+
+		t2 f@ 21 RT@ f* f+ piz f!
+		piz f@ 0.0e f< if exit then
+		1.0e piz f@ f/ pz f!
+		t0 f@ 22 RT@ f* t1 f@ 25 RT@ f* f+
+		t2 f@ 28 RT@ f* f+ piz f@ f/ pr f!
+		t0 f@ 23 RT@ f* t1 f@ 26 RT@ f* f+
+		t2 f@ 29 RT@ f* f+ piz f@ f/ pg f!
+		t0 f@ 24 RT@ f* t1 f@ 27 RT@ f* f+
+		t2 f@ 30 RT@ f* f+ piz f@ f/ pb f!
+	else
+		t0 f@ 6 RT@ f* t1 f@ 7 RT@ f* f+
+		t2 f@ 8 RT@ f* f+ pz f!
+		t0 f@ 9 RT@ f* t1 f@ 12 RT@ f* f+
+		t2 f@ 15 RT@ f* f+ pr f!
+		t0 f@ 10 RT@ f* t1 f@ 13 RT@ f* f+
+		t2 f@ 16 RT@ f* f+ pg f!
+		t0 f@ 11 RT@ f* t1 f@ 14 RT@ f* f+
+		t2 f@ 17 RT@ f* f+ pb f!
+	then
+	rp-y @ tgt-w @ * rp-x @ + dup
+	tgt-depth @ swap floats + f@
+	pz f@ fswap f< 0= if drop exit then
+	dup tgt-depth @ swap floats + pz f@ f!
+	pr f@ pg f@ pb f@ F->COLOR PACK-COLOR
+	swap tgt-pix @ swap 4 * + l!
+;
+
+: RASTER-TRI ( a b c -- )
+	rt-vc !
+	rt-vb !
+	rt-va !
+	rt-va @ rt-vb @ rt-vc @ LOAD-TRI-SV
+	18 RT@ fabs 0.000000000001e f< if exit then
+	0 RT@ 2 RT@ fmin 4 RT@ fmin rt-minx f!
+	0 RT@ 2 RT@ fmax 4 RT@ fmax rt-maxx f!
+	1 RT@ 3 RT@ fmin 5 RT@ fmin rt-miny f!
+	1 RT@ 3 RT@ fmax 5 RT@ fmax rt-maxy f!
+	rt-minx f@ floor f>s 1- cur-vx @ max 0 max rt-x0 !
+	rt-maxx f@ FCEIL f>s 1+ cur-vx @ cur-vw @ + 1- min
+		tgt-w @ 1- min rt-x1 !
+	rt-miny f@ floor f>s 1- cur-vy @ max 0 max rt-y0 !
+	rt-maxy f@ FCEIL f>s 1+ cur-vy @ cur-vh @ + 1- min
+		tgt-h @ 1- min rt-y1 !
+	rt-x0 @ rt-x1 @ > rt-y0 @ rt-y1 @ > or if exit then
+	rt-y1 @ 1+ rt-y0 @ ?do
+		rt-x1 @ 1+ rt-x0 @ ?do
+			i j RASTER-PIXEL
+		loop
+	loop
+;
+
+: DRAW-TRIANGLE ( smooth? -- )
+	tri-smooth? !
+	LOAD-TARGET
+	LOAD-ACTIVE-CAMERA
+	COMPUTE-VIEWPORT 0= if exit then
+	SETUP-PROJECTION 0= if exit then
+	3 0 ?do
+		i VERTEX-AT vt-color @ TRANSPARENT = if unloop exit then
+	loop
+	3 0 ?do
+		model i VERTEX-AT vt-x
+		tri-wp i 3 * floats +
+		MAT-TRANSFORM-POINT
+	loop
+	tri-smooth? @ if
+		model NORMAL-MATRIX
+		3 0 ?do
+			mat-nm i VERTEX-AT vt-nx tri-nrm TRANSFORM-NORMAL
+			tri-nrm VEC-NORMALIZE 0= if
+				0.0e tri-nrm f!
+				0.0e tri-nrm 1 floats + f!
+				1.0e tri-nrm 2 floats + f!
+			then
+			tri-nrm i VERTEX-AT vt-color @
+			tri-col i 3 * floats + LIT-COLOR
+		loop
+	else
+		WORLD-NORMAL 0= if exit then
+		tri-nrm pending vt-color @ tri-col LIT-COLOR
+		tri-col tri-col 3 floats + VEC3-COPY
+		tri-col tri-col 6 floats + VEC3-COPY
+	then
+	3 0 ?do i MAKE-CAMERA-PVERT loop
+	current-cam c-near f@ poly-a 3 poly-b -1 CLIP-POLY clip-n !
+	clip-n @ 3 < if exit then
+	current-cam c-far f@ poly-b clip-n @ poly-a 0 CLIP-POLY clip-n !
+	clip-n @ 3 < if exit then
+	clip-n @ 0 ?do
+		poly-a i pvert * + i SV-AT PROJECT-VERT
+	loop
+	clip-n @ POLY-AREA 0.000000000001e f< if exit then
+	clip-n @ TO-SCREEN
+	clip-n @ 3 < if exit then
+	clip-n @ 1- 1 ?do
+		0 SV-AT i SV-AT i 1+ SV-AT RASTER-TRI
+	loop
+;
+
+: BEGIN-GEOMETRY ( -- )
+	in-geometry? @ if -256 throw then
+	LOAD-TARGET
+	-1 in-geometry? !
+	0 pending-count !
+;
+
+: END-GEOMETRY ( -- )
+	in-geometry? @ 0= if -256 throw then
+	0 in-geometry? !
+	0 pending-count !
+;
+
+: TRIANGLE ( -- )
+	in-geometry? @ 0= if -256 throw then
+	pending-count @ 3 <> if 0 pending-count ! exit then
+	0 DRAW-TRIANGLE
+	0 pending-count !
+;
+
+: SMOOTH-TRIANGLE ( -- )
+	in-geometry? @ 0= if -256 throw then
+	pending-count @ 3 <> if 0 pending-count ! exit then
+	-1 DRAW-TRIANGLE
+	0 pending-count !
+;
+
+\ -- Initialization --------------------------------------
+
+(default-camera) CAMERA-DEFAULT
+RESET-FRAME-STATE

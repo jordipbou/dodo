@@ -22,6 +22,8 @@ The primary target platform is [[https://github.com/jordipbou/sloth][SLOTH]] (bo
 
 DODO sits on top of ANS Forth and must never be loaded without it. Every DODO library is initialized only after the ANS Forth system (Sloth `ans.4th`) is up: its bootstrap functions rely on ANS words (for example `+FIELD`). This is a hard contract for all DODO libraries, not a convention.
 
+DODO is Forth-first: the API words, state and portable logic live in `4th/dodo/*.4th` and are shared unchanged by every host. The native platform libraries (for example `platforms/sloth/c/libs/`) are thin bindings for capabilities ANS Forth cannot provide (SDL3, filesystem, database). Put new logic in Forth and keep native code as small as possible.
+
 ## Layout
 
 - `platforms/sloth/c/` — Sloth C platform (`dodo.c`, `CMakeLists.txt`).
@@ -29,8 +31,8 @@ DODO sits on top of ANS Forth and must never be loaded without it. Every DODO li
   - `libs/sdl3/` — SDL3-backed video, audio and input.
   - `libs/geninput/` — input generation from code (keyboard)
   - `libs/system/` — host shell and directory access.
-  - `libs/graphics/` — the display, Raster and Geometry API on SDL3.
-- `4th/dodo/` — cross-platform Forth layer (`media.4th`, `sqlite.4th`, `media_examples/`, `sdl3_examples/`).
+  - `libs/graphics/` — thin SDL3 display backing (open/present/close) for the Forth graphics API.
+- `4th/dodo/` — cross-platform Forth layer (`graphics.4th`, `media.4th`, `sqlite.4th`, `media_examples/`, `sdl3_examples/`).
 - `tests/` — Forth smoke tests (`graphics.4th`, `display.4th`).
 
 ### System (v1)

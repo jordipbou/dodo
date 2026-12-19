@@ -71,7 +71,7 @@ r @ ' test-raster-basic with-raster
 	250 250 250 rgb clear
 	0 0 250 250 250 check-px
 	transparent clear
-	0 0 transparent = check
+	0 0 pixel@ transparent = check
 ;
 r @ ' test-raster-clear with-raster
 
