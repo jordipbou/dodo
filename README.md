@@ -22,7 +22,7 @@ The primary target platform is [[https://github.com/jordipbou/sloth][SLOTH]] (bo
 
 DODO sits on top of ANS Forth and must never be loaded without it. Every DODO library is initialized only after the ANS Forth system (Sloth `ans.4th`) is up: its bootstrap functions rely on ANS words (for example `+FIELD`). This is a hard contract for all DODO libraries, not a convention.
 
-DODO is Forth-first at the model level: the API words, state, maths and portable policy live in `4th/dodo/*.4th` and are shared unchanged by every host. The native platform libraries (for example `platforms/sloth/c/libs/`) expose host capabilities and composite operations the host already implements (clear, blits, triangle/geometry batches, texture upload); do not reimplement those primitives in Forth. Hot per-pixel, per-vertex and per-frame paths use the host's optimised backend (SDL_Renderer for 2D, SDL_gpu/GPU backend for depth/3D/VR). Put decisions and portable logic in Forth; keep the mechanism close to the host.
+DODO is Forth-first at the model level: API words, state, maths and policy live in `4th/dodo/*.4th` and are shared unchanged by every host. The native contract is the underlying host SDK's own words, not a DODO-specific native layer: for SDL3, `4th/dodo/graphics.4th` calls the `SDL-...` words in `platforms/sloth/c/libs/sdl3/` directly (SDL3 functions, types and constants only; no graphics-specific library or `(GFX-...)` helpers). A port on another Forth reuses the shared Forth by providing the same SDL3 words over the SDK library. Hot paths use SDL3's batch/GPU calls rather than Forth pixel loops; flat/Gouraud triangles go through `SDL-RenderGeometry`/Raw, and true GPU depth/3D/VR uses an SDL_gpu vocabulary.
 
 ## Layout
 
