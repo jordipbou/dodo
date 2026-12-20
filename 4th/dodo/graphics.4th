@@ -685,6 +685,7 @@ variable mm-c variable mm-r
 		w h SDL-WINDOW-RESIZABLE SDL-CreateWindowAndRenderer throw
 		display-renderer !
 		display-window !
+		display-renderer @ 1 SDL-SetRenderVSync drop
 		display-renderer @ w h SDL-LOGICAL-PRESENTATION-LETTERBOX
 		SDL-SetRenderLogicalPresentation throw
 		-1 display-open? !

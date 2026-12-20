@@ -87,6 +87,7 @@ void sloth2SDL3_RenderTexture_(X* x);
 void sloth2SDL3_SetRenderTarget_(X* x);
 void sloth2SDL3_SetRenderClipRect_(X* x);
 void sloth2SDL3_SetRenderDrawBlendMode_(X* x);
+void sloth2SDL3_SetRenderVSync_(X* x);
 void sloth2SDL3_RenderReadPixels_(X* x);
 void sloth2SDL3_CreateSurface_(X* x);
 void sloth2SDL3_CreateSurfaceFrom_(X* x);

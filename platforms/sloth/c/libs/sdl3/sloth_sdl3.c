@@ -564,6 +564,12 @@ void sloth2SDL3_SetRenderDrawBlendMode_(X* x) {
 	sloth_push(x, SDL_SetRenderDrawBlendMode(renderer, mode) ? 0 : -256);
 }
 
+void sloth2SDL3_SetRenderVSync_(X* x) {
+	int vsync = (int)sloth_pop(x);
+	SDL_Renderer *renderer = (SDL_Renderer *)sloth_pop(x);
+	sloth_push(x, SDL_SetRenderVSync(renderer, vsync) ? 0 : -256);
+}
+
 void sloth2SDL3_RenderReadPixels_(X* x) {
 	const SDL_Rect *rect = (const SDL_Rect *)sloth_pop(x);
 	SDL_Renderer *renderer = (SDL_Renderer *)sloth_pop(x);
@@ -1196,6 +1202,7 @@ void sloth_bootstrap_SDL3(X* x) {
 	SLOTH2SDL3_CODE("SDL-SetRenderTarget", SetRenderTarget);
 	SLOTH2SDL3_CODE("SDL-SetRenderClipRect", SetRenderClipRect);
 	SLOTH2SDL3_CODE("SDL-SetRenderDrawBlendMode", SetRenderDrawBlendMode);
+	SLOTH2SDL3_CODE("SDL-SetRenderVSync", SetRenderVSync);
 	SLOTH2SDL3_CODE("SDL-RenderReadPixels", RenderReadPixels);
 	SLOTH2SDL3_CODE("SDL-CreateSurface", CreateSurface);
 	SLOTH2SDL3_CODE("SDL-CreateSurfaceFrom", CreateSurfaceFrom);
