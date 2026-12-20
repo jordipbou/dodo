@@ -44,7 +44,6 @@ BEGIN-STRUCTURE raster
 	FIELD: r-w
 	FIELD: r-h
 	FIELD: r-pix
-	FIELD: r-depth
 END-STRUCTURE
 
 BEGIN-STRUCTURE camera
@@ -131,8 +130,6 @@ END-STRUCTURE
 variable display-open?  0 display-open? !
 variable display-w
 variable display-h
-variable display-buf   0 display-buf !
-variable display-depth 0 display-depth !
 variable frame?        0 frame? !
 
 variable target-kind   0 target-kind !
@@ -148,7 +145,6 @@ variable active-camera 0 active-camera !
 variable tgt-w
 variable tgt-h
 variable tgt-pix
-variable tgt-depth
 
 variable cur-vx
 variable cur-vy
@@ -187,16 +183,6 @@ create scr-verts svert 8 * allot
 create tri-wp 9 floats allot
 create tri-col 9 floats allot
 create tri-nrm 3 floats allot
-create rt 40 floats allot
-variable rt-x0
-variable rt-x1
-variable rt-y0
-variable rt-y1
-variable rt-va
-variable rt-vb
-variable rt-vc
-variable rp-x
-variable rp-y
 variable tri-smooth?
 
 variable scope-depth 0 scope-depth !
@@ -215,15 +201,8 @@ fvariable t8 fvariable t9 fvariable t10 fvariable t11
 fvariable t12 fvariable t13 fvariable t14 fvariable t15
 fvariable vx fvariable vy fvariable vz
 fvariable vn-len variable vn-a
-fvariable vec-ax fvariable vec-ay fvariable vec-az
 fvariable lc-factor fvariable lc-r fvariable lc-g fvariable lc-b
 fvariable ct
-fvariable pcx fvariable pcy
-fvariable pea fvariable peb fvariable pec
-fvariable piz fvariable pz
-fvariable pr fvariable pg fvariable pb
-fvariable rt-minx fvariable rt-maxx
-fvariable rt-miny fvariable rt-maxy
 variable mm-c variable mm-r
 
 3.14159265358979323846e fconstant PI
@@ -372,22 +351,8 @@ variable mm-c variable mm-r
 
 \ -- Display, targets and frames -------------------------
 
-: FILL-PIXELS ( addr count word -- )
-	{: a n w :}
-	n 0 ?do w a i 4 * + l! loop
-;
-
-: FILL-DEPTH-FAR ( addr count -- )
-	{: a n :}
-	n 0 ?do 1.0e30 a i floats + f! loop
-;
-
 : TRY-ALLOC ( n -- addr|0 )
 	allocate if drop 0 then
-;
-
-: ALLOC ( n -- addr )
-	allocate throw
 ;
 
 : VALID-OBJ? ( handle kind -- flag )
@@ -401,15 +366,13 @@ variable mm-c variable mm-r
 		display-open? @ 0= if -256 throw then
 		display-w @ tgt-w !
 		display-h @ tgt-h !
-		display-buf @ tgt-pix !
-		display-depth @ tgt-depth !
+		0 tgt-pix !
 	else
 		target-kind @ 2 = if
 			target-raster @ dup 1 VALID-OBJ? 0= if drop -256 throw then
 			dup r-w @ tgt-w !
 			dup r-h @ tgt-h !
-			dup r-pix @ tgt-pix !
-			r-depth @ tgt-depth !
+			r-pix @ tgt-pix !
 		else
 			-256 throw
 		then
@@ -479,47 +442,15 @@ variable mm-c variable mm-r
 	16777215 cur-color !
 ;
 
-\ -- Native display helpers ------------------------------
-
-( -- no Forth helper for native primitives; called directly )
-\ -- Placeholder inserted below in next section --
-
 \ -- Native display and frame lifecycle -------------------
-
-: FREE-DISPLAY-BUFFERS ( -- )
-	display-buf @ ?dup if free drop then
-	display-depth @ ?dup if free drop then
-	0 display-buf !
-	0 display-depth !
-;
-
-: OPEN-DISPLAY-BUFFERS ( w h -- )
-	{: w h :}
-	w 0 <= h 0 <= or if -256 throw then
-	w h * 4 * ALLOC display-buf !
-	w h * FLOATS ALLOC display-depth !
-	display-buf @ w h * 4 * erase
-	display-depth @ w h * FILL-DEPTH-FAR
-	w display-w !
-	h display-h !
-	-1 display-open? !
-;
 
 : DISPLAY-SIZE! ( w h -- )
 	{: w h :}
 	w 0 <= h 0 <= or if -256 throw then
 	w h (GFX-OPEN) throw
-	display-open? @ w display-w @ = and h display-h @ = and
-	if
-	else
-		FREE-DISPLAY-BUFFERS
-		w h OPEN-DISPLAY-BUFFERS
-	then
-;
-
-: CLEAR-TARGET-DEPTH-ALL ( -- )
-	LOAD-TARGET
-	tgt-depth @ tgt-w @ tgt-h @ * FILL-DEPTH-FAR
+	w display-w !
+	h display-h !
+	-1 display-open? !
 ;
 
 : BEGIN-FRAME ( -- )
@@ -529,34 +460,38 @@ variable mm-c variable mm-r
 	1 target-kind !
 	0 target-raster !
 	RESET-FRAME-STATE
-	CLEAR-TARGET-DEPTH-ALL
 ;
 
 : END-FRAME ( -- )
 	frame? @ 0= if -256 throw then
 	LOAD-TARGET
-	display-buf @ (GFX-PRESENT)
+	(GFX-PRESENT) throw
 	0 frame? !
 	0 target-kind !
 	0 target-raster !
 	RESET-FRAME-STATE
-	if -256 throw then
 ;
 
 : CLEAR ( color -- )
 	{: color :}
 	LOAD-TARGET
-	target-kind @ 1 = color -1 = and if
+	target-kind @ 1 = if
+		color -1 = if
+		else
+			(GFX-FLUSH) throw
+			color (GFX-CLEAR) throw
+		then
 	else
-		tgt-pix @ tgt-w @ tgt-h @ * color PACK-COLOR FILL-PIXELS
+		(GFX-FLUSH) throw
+		tgt-pix @ tgt-w @ tgt-h @ * color PACK-COLOR (GFX-FILL)
 	then
 ;
 
 : PIXEL! ( x y color -- )
 	{: x y color :}
 	LOAD-TARGET
+	target-kind @ 1 = if -256 throw then
 	x 0< y 0< or x tgt-w @ >= or y tgt-h @ >= or
-	target-kind @ 1 = color -1 = and or
 	if
 	else
 		color PACK-COLOR tgt-pix @ y tgt-w @ * x + 4 * + l!
@@ -566,6 +501,7 @@ variable mm-c variable mm-r
 : PIXEL@ ( x y -- color )
 	{: x y :}
 	LOAD-TARGET
+	target-kind @ 1 = if -256 throw then
 	x 0< y 0< or x tgt-w @ >= or y tgt-h @ >= or
 	if TRANSPARENT
 	else tgt-pix @ y tgt-w @ * x + 4 * + l@ UNPACK-COLOR
@@ -573,10 +509,6 @@ variable mm-c variable mm-r
 ;
 
 variable cam-op
-variable b-sxi
-variable b-syi
-variable b-dxi
-variable b-dyi
 
 : BLIT ( src sx sy sw sh dx dy flags -- )
 	{: src sx sy sw sh dx dy flags :}
@@ -587,28 +519,15 @@ variable b-dyi
 	sw 0 <= or sh 0 <= or
 	if
 	else
-	sh 0 ?do
-		flags 2 and if sh 1- i - else i then sy + b-syi !
-		i dy + b-dyi !
-		b-dyi @ 0< b-dyi @ tgt-h @ >= or if
+		(GFX-FLUSH) throw
+		target-kind @ 1 = if
+			src r-pix @ src r-w @ src r-h @ sx sy sw sh dx dy flags
+			(GFX-BLIT-DISPLAY) throw
 		else
-			sw 0 ?do
-				flags 1 and if sw 1- i - else i then sx + b-sxi !
-				i dx + b-dxi !
-				b-sxi @ 0< b-sxi @ src r-w @ >= or
-				b-dxi @ 0< or b-dxi @ tgt-w @ >= or if
-				else
-					b-syi @ 0< b-syi @ src r-h @ >= or if
-					else
-						src r-pix @ b-syi @ src r-w @ * b-sxi @ + 4 * + l@
-						?dup if
-							tgt-pix @ b-dyi @ tgt-w @ * b-dxi @ + 4 * + l!
-						then
-					then
-				then
-			loop
+			src r-pix @ src r-w @ src r-h @
+			tgt-pix @ tgt-w @ tgt-h @
+			sx sy sw sh dx dy flags (GFX-BLIT-MEM) throw
 		then
-	loop
 	then
 ;
 
@@ -616,40 +535,36 @@ variable b-dyi
 
 variable nr
 variable np
-variable nd
+variable rn-w
+variable rn-h
 
 : RASTER-NEW ( w h -- raster )
-	{: w h :}
-	w 0 <= h 0 <= or if 0 exit then
+	rn-h ! rn-w !
+	rn-w @ 0 <= rn-h @ 0 <= or if 0 exit then
 	raster TRY-ALLOC ?dup 0= if 0 exit then nr !
-	w h * 4 * TRY-ALLOC ?dup 0= if
+	rn-w @ rn-h @ * 4 * TRY-ALLOC ?dup 0= if
 		nr @ free drop 0 nr ! 0 exit
 	then np !
-	w h * FLOATS TRY-ALLOC ?dup 0= if
-		np @ free drop nr @ free drop 0 nr ! 0 exit
-	then nd !
 	1 nr @ r-kind !
-	w nr @ r-w !
-	h nr @ r-h !
+	rn-w @ nr @ r-w !
+	rn-h @ nr @ r-h !
 	np @ nr @ r-pix !
-	nd @ nr @ r-depth !
-	np @ w h * 4 * erase
-	nd @ w h * FILL-DEPTH-FAR
+	np @ rn-w @ rn-h @ * 0 (GFX-FILL)
 	nr @
 ;
 
 : DESTROY ( handle -- )
 	{: h :}
-	h 0= if exit then
-	h @ 1 = if
-		h r-pix @ ?dup if free drop then
-		h r-depth @ ?dup if free drop then
-		0 h !
-		h free drop
-	else
-		h @ 2 = h @ 3 = or if
+	h 0<> if
+		h @ 1 = if
+			h r-pix @ ?dup if free drop then
 			0 h !
 			h free drop
+		else
+			h @ 2 = h @ 3 = or if
+				0 h !
+				h free drop
+			then
 		then
 	then
 ;
@@ -698,23 +613,6 @@ variable nd
 	catch
 	r> POP-SCOPE-RESTORE
 	if throw then
-;
-
-: CLEAR-TARGET-DEPTH-RECT ( x y w h -- )
-	{: x y w h :}
-	LOAD-TARGET
-	x 0 max cl-x0 !
-	y 0 max cl-y0 !
-	x w + tgt-w @ min cl-x1 !
-	y h + tgt-h @ min cl-y1 !
-	cl-x0 @ cl-x1 @ >= cl-y0 @ cl-y1 @ >= or
-	if
-	else
-		cl-y1 @ cl-y0 @ ?do
-			tgt-depth @ i tgt-w @ * cl-x0 @ + floats +
-			cl-x1 @ cl-x0 @ - FILL-DEPTH-FAR
-		loop
-	then
 ;
 
 : COMPUTE-VIEWPORT ( -- flag )
@@ -771,7 +669,6 @@ variable nd
 	vp v-w @ vp-w !
 	vp v-h @ vp-h !
 	vp v-camera @ active-camera !
-	vp v-x @ vp v-y @ vp v-w @ vp v-h @ CLEAR-TARGET-DEPTH-RECT
 	xt RUN-SCOPED
 ;
 
@@ -995,10 +892,6 @@ fvariable proj-aspect
 fvariable proj-half-w
 fvariable proj-half-h
 variable clip-n 0 clip-n !
-
-: FCEIL ( F: x -- x' )
-	fnegate floor fnegate
-;
 
 : VERTEX-AT ( i -- addr )
 	vertex * pending +
@@ -1226,130 +1119,6 @@ variable clip-n 0 clip-n !
 	p-b t8 f@ f!
 ;
 
-: RT@ ( i -- ) ( F: -- r )
-	rt swap floats + f@
-;
-
-: RT! ( i -- ) ( F: r -- )
-	rt swap floats + f!
-;
-
-: LOAD-TRI-SV ( a b c -- )
-	{: a b c :}
-	a s-sx f@ 0 RT!
-	a s-sy f@ 1 RT!
-	b s-sx f@ 2 RT!
-	b s-sy f@ 3 RT!
-	c s-sx f@ 4 RT!
-	c s-sy f@ 5 RT!
-	a s-z f@ 6 RT!
-	b s-z f@ 7 RT!
-	c s-z f@ 8 RT!
-	a s-r f@ 9 RT!
-	a s-g f@ 10 RT!
-	a s-b f@ 11 RT!
-	b s-r f@ 12 RT!
-	b s-g f@ 13 RT!
-	b s-b f@ 14 RT!
-	c s-r f@ 15 RT!
-	c s-g f@ 16 RT!
-	c s-b f@ 17 RT!
-	2 RT@ 0 RT@ f- 5 RT@ 1 RT@ f- f*
-	4 RT@ 0 RT@ f- 3 RT@ 1 RT@ f- f* f-
-	18 RT!
-	proj-persp? @ if
-		1.0e 6 RT@ f/ 19 RT!
-		1.0e 7 RT@ f/ 20 RT!
-		1.0e 8 RT@ f/ 21 RT!
-		9 RT@ 19 RT@ f* 22 RT!
-		10 RT@ 19 RT@ f* 23 RT!
-		11 RT@ 19 RT@ f* 24 RT!
-		12 RT@ 20 RT@ f* 25 RT!
-		13 RT@ 20 RT@ f* 26 RT!
-		14 RT@ 20 RT@ f* 27 RT!
-		15 RT@ 21 RT@ f* 28 RT!
-		16 RT@ 21 RT@ f* 29 RT!
-		17 RT@ 21 RT@ f* 30 RT!
-	then
-;
-
-: F->COLOR ( F: r g b -- color )
-	255.0e f* 0.5e f+ f>s 0 max 255 min
-	255.0e f* 0.5e f+ f>s 0 max 255 min
-	255.0e f* 0.5e f+ f>s 0 max 255 min
-	16 lshift swap 8 lshift or or
-;
-
-: RASTER-PIXEL ( x y -- )
-	rp-y !
-	rp-x !
-	rp-x @ s>f 0.5e f+ pcx f!
-	rp-y @ s>f 0.5e f+ pcy f!
-	2 RT@ pcx f@ f- 5 RT@ pcy f@ f- f*
-	4 RT@ pcx f@ f- 3 RT@ pcy f@ f- f* f- pea f!
-	4 RT@ pcx f@ f- 1 RT@ pcy f@ f- f*
-	0 RT@ pcx f@ f- 5 RT@ pcy f@ f- f* f- peb f!
-	0 RT@ pcx f@ f- 3 RT@ pcy f@ f- f*
-	2 RT@ pcx f@ f- 1 RT@ pcy f@ f- f* f- pec f!
-	pea f@ 18 RT@ f* 0.0e f< if exit then
-	peb f@ 18 RT@ f* 0.0e f< if exit then
-	pec f@ 18 RT@ f* 0.0e f< if exit then
-	pea f@ 18 RT@ f/ t0 f!
-	peb f@ 18 RT@ f/ t1 f!
-	pec f@ 18 RT@ f/ t2 f!
-	proj-persp? @ if
-		t0 f@ 19 RT@ f* t1 f@ 20 RT@ f* f+
-		t2 f@ 21 RT@ f* f+ piz f!
-		piz f@ 0.0e f< if exit then
-		1.0e piz f@ f/ pz f!
-		t0 f@ 22 RT@ f* t1 f@ 25 RT@ f* f+
-		t2 f@ 28 RT@ f* f+ piz f@ f/ pr f!
-		t0 f@ 23 RT@ f* t1 f@ 26 RT@ f* f+
-		t2 f@ 29 RT@ f* f+ piz f@ f/ pg f!
-		t0 f@ 24 RT@ f* t1 f@ 27 RT@ f* f+
-		t2 f@ 30 RT@ f* f+ piz f@ f/ pb f!
-	else
-		t0 f@ 6 RT@ f* t1 f@ 7 RT@ f* f+
-		t2 f@ 8 RT@ f* f+ pz f!
-		t0 f@ 9 RT@ f* t1 f@ 12 RT@ f* f+
-		t2 f@ 15 RT@ f* f+ pr f!
-		t0 f@ 10 RT@ f* t1 f@ 13 RT@ f* f+
-		t2 f@ 16 RT@ f* f+ pg f!
-		t0 f@ 11 RT@ f* t1 f@ 14 RT@ f* f+
-		t2 f@ 17 RT@ f* f+ pb f!
-	then
-	rp-y @ tgt-w @ * rp-x @ + dup
-	tgt-depth @ swap floats + f@
-	pz f@ fswap f< 0= if drop exit then
-	dup tgt-depth @ swap floats + pz f@ f!
-	pr f@ pg f@ pb f@ F->COLOR PACK-COLOR
-	swap tgt-pix @ swap 4 * + l!
-;
-
-: RASTER-TRI ( a b c -- )
-	rt-vc !
-	rt-vb !
-	rt-va !
-	rt-va @ rt-vb @ rt-vc @ LOAD-TRI-SV
-	18 RT@ fabs 0.000000000001e f< if exit then
-	0 RT@ 2 RT@ fmin 4 RT@ fmin rt-minx f!
-	0 RT@ 2 RT@ fmax 4 RT@ fmax rt-maxx f!
-	1 RT@ 3 RT@ fmin 5 RT@ fmin rt-miny f!
-	1 RT@ 3 RT@ fmax 5 RT@ fmax rt-maxy f!
-	rt-minx f@ floor f>s 1- cur-vx @ max 0 max rt-x0 !
-	rt-maxx f@ FCEIL f>s 1+ cur-vx @ cur-vw @ + 1- min
-		tgt-w @ 1- min rt-x1 !
-	rt-miny f@ floor f>s 1- cur-vy @ max 0 max rt-y0 !
-	rt-maxy f@ FCEIL f>s 1+ cur-vy @ cur-vh @ + 1- min
-		tgt-h @ 1- min rt-y1 !
-	rt-x0 @ rt-x1 @ > rt-y0 @ rt-y1 @ > or if exit then
-	rt-y1 @ 1+ rt-y0 @ ?do
-		rt-x1 @ 1+ rt-x0 @ ?do
-			i j RASTER-PIXEL
-		loop
-	loop
-;
-
 : DRAW-TRIANGLE ( smooth? -- )
 	tri-smooth? !
 	LOAD-TARGET
@@ -1393,8 +1162,11 @@ variable clip-n 0 clip-n !
 	clip-n @ POLY-AREA 0.000000000001e f< if exit then
 	clip-n @ TO-SCREEN
 	clip-n @ 3 < if exit then
+	target-kind @ tgt-pix @ tgt-w @ tgt-h @
+	cur-vx @ cur-vy @ cur-vw @ cur-vh @
+	(GFX-BATCH-TARGET) throw
 	clip-n @ 1- 1 ?do
-		0 SV-AT i SV-AT i 1+ SV-AT RASTER-TRI
+		0 SV-AT i SV-AT i 1+ SV-AT (GFX-TRI) throw
 	loop
 ;
 
@@ -1409,6 +1181,7 @@ variable clip-n 0 clip-n !
 	in-geometry? @ 0= if -256 throw then
 	0 in-geometry? !
 	0 pending-count !
+	(GFX-FLUSH) throw
 ;
 
 : TRIANGLE ( -- )

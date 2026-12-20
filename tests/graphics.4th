@@ -1,6 +1,9 @@
 \ DODO graphics smoke test: colours, rasters, blits, geometry, cameras,
 \ viewports, transforms, clipping, depth and lighting.
 
+\ Raster geometry uses the display renderer's target texture capability.
+64 48 display-size!
+
 variable failed 0 failed !
 : check ( flag -- ) 0= if 1 failed +! then ;
 : finish ( -- )

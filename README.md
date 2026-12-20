@@ -31,7 +31,7 @@ DODO is Forth-first at the model level: the API words, state, maths and portable
   - `libs/sdl3/` — SDL3-backed video, audio and input.
   - `libs/geninput/` — input generation from code (keyboard)
   - `libs/system/` — host shell and directory access.
-  - `libs/graphics/` — thin SDL3 display backing (open/present/close) for the Forth graphics API.
+  - `libs/graphics/` — SDL3 backend (display, clear, fill, blits, batched geometry) for the Forth graphics API.
 - `4th/dodo/` — cross-platform Forth layer (`graphics.4th`, `media.4th`, `sqlite.4th`, `media_examples/`, `sdl3_examples/`).
 - `tests/` — Forth smoke tests (`graphics.4th`, `display.4th`).
 
