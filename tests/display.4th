@@ -6,10 +6,10 @@
 begin-frame
 	10 20 30 rgb clear
 	begin-geometry
-	250 100 50 rgb vc
-	-10.0e -10.0e 0.0e v
-	10.0e -10.0e 0.0e v
-	10.0e 10.0e 0.0e v
+	250 100 50 rgb vertex-color
+	-10.0e -10.0e 0.0e vertex
+	10.0e -10.0e 0.0e vertex
+	10.0e 10.0e 0.0e vertex
 	triangle
 	end-geometry
 end-frame

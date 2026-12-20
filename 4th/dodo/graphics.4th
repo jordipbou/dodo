@@ -1202,7 +1202,7 @@ variable clip-n 0 clip-n !
 	cur-nz f! cur-ny f! cur-nx f!
 ;
 
-: VC ( color -- )
+: VERTEX-COLOR ( color -- )
 	cur-color !
 ;
 
@@ -1217,7 +1217,7 @@ variable clip-n 0 clip-n !
 	cur-color @ a vt-color !
 ;
 
-: V ( F: x y z -- )
+: VERTEX ( F: x y z -- )
 	vz f! vy f! vx f!
 	pending-count @ 3 >= if exit then
 	pending-count @ VERTEX-AT V-STORE

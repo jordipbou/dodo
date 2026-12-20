@@ -135,10 +135,10 @@ variable fullvp
 : prep-scene ( -- ) fullvp @ ['] clear-colour with-viewport ;
 
 : tri-body ( color -- )
-	vc
-	-10.0e -10.0e 0.0e v
-	10.0e -10.0e 0.0e v
-	10.0e 10.0e 0.0e v
+	vertex-color
+	-10.0e -10.0e 0.0e vertex
+	10.0e -10.0e 0.0e vertex
+	10.0e 10.0e 0.0e vertex
 	triangle
 ;
 
@@ -159,10 +159,10 @@ g @ ' test-tri with-raster
 
 : draw-backface ( -- )
 	begin-geometry
-	250 40 40 rgb vc
-	-10.0e -10.0e 0.0e v
-	10.0e 10.0e 0.0e v
-	10.0e -10.0e 0.0e v
+	250 40 40 rgb vertex-color
+	-10.0e -10.0e 0.0e vertex
+	10.0e 10.0e 0.0e vertex
+	10.0e -10.0e 0.0e vertex
 	triangle
 	end-geometry
 ;
@@ -176,30 +176,30 @@ g @ ' test-backface with-raster
 
 : draw-far-first ( -- )
 	begin-geometry
-	200 0 0 rgb vc
-	-10.0e -10.0e -5.0e v
-	10.0e -10.0e -5.0e v
-	10.0e 10.0e -5.0e v
+	200 0 0 rgb vertex-color
+	-10.0e -10.0e -5.0e vertex
+	10.0e -10.0e -5.0e vertex
+	10.0e 10.0e -5.0e vertex
 	triangle
-	0 200 0 rgb vc
-	-10.0e -10.0e 0.0e v
-	10.0e -10.0e 0.0e v
-	10.0e 10.0e 0.0e v
+	0 200 0 rgb vertex-color
+	-10.0e -10.0e 0.0e vertex
+	10.0e -10.0e 0.0e vertex
+	10.0e 10.0e 0.0e vertex
 	triangle
 	end-geometry
 ;
 
 : draw-near-first ( -- )
 	begin-geometry
-	0 200 0 rgb vc
-	-10.0e -10.0e 0.0e v
-	10.0e -10.0e 0.0e v
-	10.0e 10.0e 0.0e v
+	0 200 0 rgb vertex-color
+	-10.0e -10.0e 0.0e vertex
+	10.0e -10.0e 0.0e vertex
+	10.0e 10.0e 0.0e vertex
 	triangle
-	200 0 0 rgb vc
-	-10.0e -10.0e -5.0e v
-	10.0e -10.0e -5.0e v
-	10.0e 10.0e -5.0e v
+	200 0 0 rgb vertex-color
+	-10.0e -10.0e -5.0e vertex
+	10.0e -10.0e -5.0e vertex
+	10.0e 10.0e -5.0e vertex
 	triangle
 	end-geometry
 ;
@@ -217,20 +217,20 @@ g @ ' test-depth-2 with-raster
 
 : draw-clipped-near ( -- )
 	begin-geometry
-	0 255 255 rgb vc
-	-10.0e -10.0e -1.0e v
-	10.0e -10.0e -1.0e v
-	0.0e 10.0e 1.5e v
+	0 255 255 rgb vertex-color
+	-10.0e -10.0e -1.0e vertex
+	10.0e -10.0e -1.0e vertex
+	0.0e 10.0e 1.5e vertex
 	triangle
 	end-geometry
 ;
 
 : draw-clipped-far ( -- )
 	begin-geometry
-	0 255 255 rgb vc
-	-10.0e -10.0e -1000.0e v
-	10.0e -10.0e -1000.0e v
-	10.0e 10.0e -1000.0e v
+	0 255 255 rgb vertex-color
+	-10.0e -10.0e -1000.0e vertex
+	10.0e -10.0e -1000.0e vertex
+	10.0e 10.0e -1000.0e vertex
 	triangle
 	end-geometry
 ;
@@ -271,12 +271,12 @@ g @ ' test-light with-raster
 
 : draw-smooth ( -- )
 	begin-geometry
-	255 0 0 rgb vc
-	-10.0e -10.0e 0.0e v
-	0 255 0 rgb vc
-	10.0e -10.0e 0.0e v
-	0 0 255 rgb vc
-	10.0e 10.0e 0.0e v
+	255 0 0 rgb vertex-color
+	-10.0e -10.0e 0.0e vertex
+	0 255 0 rgb vertex-color
+	10.0e -10.0e 0.0e vertex
+	0 0 255 rgb vertex-color
+	10.0e 10.0e 0.0e vertex
 	smooth-triangle
 	end-geometry
 ;
@@ -408,10 +408,10 @@ vp @ 0= 0= check
 
 : draw-big ( -- )
 	begin-geometry
-	200 100 250 rgb vc
-	-100.0e -100.0e 0.0e v
-	100.0e -100.0e 0.0e v
-	100.0e 100.0e 0.0e v
+	200 100 250 rgb vertex-color
+	-100.0e -100.0e 0.0e vertex
+	100.0e -100.0e 0.0e vertex
+	100.0e 100.0e 0.0e vertex
 	triangle
 	end-geometry
 ;
