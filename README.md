@@ -22,7 +22,7 @@ The primary target platform is [[https://github.com/jordipbou/sloth][SLOTH]] (bo
 
 DODO sits on top of ANS Forth and must never be loaded without it. Every DODO library is initialized only after the ANS Forth system (Sloth `ans.4th`) is up: its bootstrap functions rely on ANS words (for example `+FIELD`). This is a hard contract for all DODO libraries, not a convention.
 
-DODO is Forth-first: the API words, state and portable logic live in `4th/dodo/*.4th` and are shared unchanged by every host. The native platform libraries (for example `platforms/sloth/c/libs/`) are thin bindings for capabilities ANS Forth cannot provide (SDL3, filesystem, database). Put new logic in Forth and keep native code as small as possible.
+DODO is Forth-first at the model level: the API words, state, maths and portable policy live in `4th/dodo/*.4th` and are shared unchanged by every host. The native platform libraries (for example `platforms/sloth/c/libs/`) expose host capabilities and composite operations the host already implements (clear, blits, triangle/geometry batches, texture upload); do not reimplement those primitives in Forth. Hot per-pixel, per-vertex and per-frame paths use the host's optimised backend (SDL_Renderer for 2D, SDL_gpu/GPU backend for depth/3D/VR). Put decisions and portable logic in Forth; keep the mechanism close to the host.
 
 ## Layout
 
