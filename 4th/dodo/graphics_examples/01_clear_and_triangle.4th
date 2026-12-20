@@ -1,10 +1,11 @@
 \ A window with a green triangle on a blue background.
 
-\ A window is the OS surface the user sees.
-\ A frame is where the scene (the drawing) is built.
+\ A window is the canvas where a film is projected.
+\ A frame is one picture of that film: the scene
+\ drawn by one appiterate call.
 
-\ The window is started automatically on first begin-frame
-\ if it was not started by the user.
+\ The window starts automatically on the first
+\ begin-frame if the user did not start it.
 
 \ The default camera has the following properties:
 \   - x grows to the right and y grows upwards,
@@ -34,7 +35,7 @@
 		\ Use the last three vertices for one filled
 		\ triangle.
 		triangle
-	\ Project, depth-sort and submit the triangles.
+	\ Draw the collected triangles.
 	end-geometry
 
 	\ Present the finished frame on screen.
