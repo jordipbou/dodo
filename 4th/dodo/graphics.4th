@@ -1,8 +1,8 @@
 \ DODO graphics API in shared ANS Forth.
-\ Native layer: only (GFX-OPEN), (GFX-PRESENT) and (GFX-CLOSE).
-\ Everything else (colours, rasters, frame/display state, viewports,
-\ cameras, transforms, lighting, clipping, culling and rasterization)
-\ lives here and is shared by every DODO host.
+\ The native contract is the SDL3 word set directly (SDL-...); this shared
+\ Forth library owns the DODO API, state, maths, clipping/culling/lighting,
+\ projection and triangle batching. Raster pixel loops are avoided in favour
+\ of SDL3 calls; no DODO-specific native layer exists.
 
 require locals.4th
 
@@ -104,6 +104,11 @@ BEGIN-STRUCTURE svert
 	FFIELD: s-b
 END-STRUCTURE
 
+3 svert * constant gtri-verts
+gtri-verts constant gtri-zoff
+gtri-verts 1 floats + constant gtri-size
+create gtri-tmp gtri-size allot
+
 BEGIN-STRUCTURE light
 	FFIELD: li-ambient
 	FFIELD: li-diffuse
@@ -128,9 +133,38 @@ END-STRUCTURE
 \ -- State -----------------------------------------------
 
 variable display-open?  0 display-open? !
+variable display-window 0 display-window !
+variable display-renderer 0 display-renderer !
 variable display-w
 variable display-h
 variable frame?        0 frame? !
+
+variable batch-kind 0 batch-kind !
+variable batch-pix 0 batch-pix !
+variable batch-w 0 batch-w !
+variable batch-h 0 batch-h !
+variable batch-clip-x 0 batch-clip-x !
+variable batch-clip-y 0 batch-clip-y !
+variable batch-clip-w 0 batch-clip-w !
+variable batch-clip-h 0 batch-clip-h !
+variable tris 0 tris !
+variable tris-cap 0 tris-cap !
+variable tris-new 0 tris-new !
+variable tri-count 0 tri-count !
+variable verts-buf 0 verts-buf !
+variable verts-cap 0 verts-cap !
+variable batch-verts 0 batch-verts !
+variable batch-nverts 0 batch-nverts !
+variable batch-tex 0 batch-tex !
+variable batch-surface 0 batch-surface !
+variable blit-src-surf 0 blit-src-surf !
+variable blit-tmp-surf 0 blit-tmp-surf !
+variable blit-dst-surf 0 blit-dst-surf !
+variable blit-tex 0 blit-tex !
+variable sort-i variable sort-j variable sort-k
+create rect-src SDL-Rect allot
+create rect-dst SDL-Rect allot
+create clip-rect SDL-Rect allot
 
 variable target-kind   0 target-kind !
 variable target-raster 0 target-raster !
@@ -442,15 +476,221 @@ variable mm-c variable mm-r
 	16777215 cur-color !
 ;
 
-\ -- Native display and frame lifecycle -------------------
+\ -- Triangle batch ----------------------------------------
+
+: GTRI-AT ( idx -- addr )
+	gtri-size * tris @ +
+;
+
+: GTRI-Z@ ( idx -- ) ( F: -- z )
+	GTRI-AT gtri-zoff + f@
+;
+
+: ENSURE-TRIS ( -- )
+	tri-count @ 1+ tris-cap @ > if
+		tris-cap @ 0= if 64 else tris-cap @ 2* then
+		tris-new !
+		tris @ 0<> if
+			tris @ tris-new @ gtri-size * RESIZE THROW
+		else
+			tris-new @ gtri-size * ALLOCATE THROW
+		then
+		tris !
+		tris-new @ tris-cap !
+	then
+;
+
+: STORE-GTRI ( a b c rec -- )
+	{: a b c rec :}
+	a rec svert move
+	b rec svert + svert move
+	c rec 2 svert * + svert move
+	a s-z f@ b s-z f@ f+ c s-z f@ f+ 3.0e f/
+	rec gtri-zoff + f!
+;
+
+: BATCH-ADD-TRIANGLE ( a b c -- )
+	ENSURE-TRIS
+	tri-count @ GTRI-AT STORE-GTRI
+	tri-count @ 1+ tri-count !
+;
+
+: GTRI-SWAP ( i j -- )
+	{: i j :}
+	i GTRI-AT gtri-tmp gtri-size move
+	j GTRI-AT i GTRI-AT gtri-size move
+	gtri-tmp j GTRI-AT gtri-size move
+;
+
+: BATCH-SORT ( -- )
+	tri-count @ 1 < if exit then
+	tri-count @ 1- 0 ?do
+		i sort-i !
+		sort-i @ sort-k !
+		tri-count @ sort-i @ 1+ ?do
+			sort-k @ GTRI-Z@ i GTRI-Z@ f<
+			if i sort-k ! then
+		loop
+		sort-i @ sort-k @ <> if
+			sort-i @ sort-k @ GTRI-SWAP
+		then
+	loop
+;
+
+: ENSURE-VERTS ( bytes -- addr )
+	{: n :}
+	n verts-cap @ > if
+		verts-buf @ 0<> if
+			verts-buf @ n RESIZE THROW
+		else
+			n ALLOCATE THROW
+		then
+		verts-buf !
+		n verts-cap !
+	then
+	verts-buf @
+;
+
+: BUILD-SDL-VERTEX ( sv-addr vtx-addr -- )
+	{: sv vt :}
+	sv s-sx f@ vt SDL-Vertex.x SF!
+	sv s-sy f@ vt SDL-Vertex.y SF!
+	sv s-r f@ vt SDL-Vertex.r SF!
+	sv s-g f@ vt SDL-Vertex.g SF!
+	sv s-b f@ vt SDL-Vertex.b SF!
+	1.0e vt SDL-Vertex.a SF!
+	0.0e vt SDL-Vertex.u SF!
+	0.0e vt SDL-Vertex.v SF!
+;
+
+: BUILD-ONE-GTRI ( base rec -- )
+	{: base rec :}
+	rec base BUILD-SDL-VERTEX
+	rec svert + base SDL-Vertex + BUILD-SDL-VERTEX
+	rec 2 svert * + base 2 SDL-Vertex * + BUILD-SDL-VERTEX
+;
+
+: BUILD-VERTS-INTO ( base -- )
+	{: base :}
+	tri-count @ 0 ?do
+		base i 3 * SDL-Vertex * + i GTRI-AT BUILD-ONE-GTRI
+	loop
+;
+
+: BUILD-VERTS ( -- addr nverts )
+	tri-count @ 3 * SDL-Vertex * ENSURE-VERTS
+	dup BUILD-VERTS-INTO
+	tri-count @ 3 *
+;
+
+: SET-BATCH-CLIP ( -- )
+	batch-clip-w @ 0 > if
+		batch-clip-x @ clip-rect SDL-Rect.x INT!
+		batch-clip-y @ clip-rect SDL-Rect.y INT!
+		batch-clip-w @ clip-rect SDL-Rect.w INT!
+		batch-clip-h @ clip-rect SDL-Rect.h INT!
+		display-renderer @ clip-rect SDL-SetRenderClipRect throw
+	else
+		display-renderer @ 0 SDL-SetRenderClipRect throw
+	then
+;
+
+: FLUSH-BATCH ( -- )
+	batch-kind @ 0= if exit then
+	tri-count @ 0 > if
+		BATCH-SORT
+		BUILD-VERTS batch-nverts ! batch-verts !
+		batch-kind @ 1 = if
+			display-renderer @ 0 SDL-SetRenderTarget throw
+			display-renderer @ SDL-BLENDMODE-NONE SDL-SetRenderDrawBlendMode throw
+			SET-BATCH-CLIP
+			display-renderer @ 0 batch-verts @ batch-nverts @ 0 0
+			SDL-RenderGeometry throw
+			display-renderer @ 0 SDL-SetRenderClipRect throw
+		else
+			display-renderer @ SDL-PIXELFORMAT-ARGB8888 SDL-TEXTUREACCESS-TARGET
+			batch-w @ batch-h @ SDL-CreateTexture
+			?dup 0= if -256 throw then batch-tex !
+			batch-tex @ 0 batch-pix @ batch-w @ 4 * SDL-UpdateTexture throw
+			display-renderer @ batch-tex @ SDL-SetRenderTarget throw
+			display-renderer @ SDL-BLENDMODE-NONE SDL-SetRenderDrawBlendMode throw
+			SET-BATCH-CLIP
+			display-renderer @ 0 batch-verts @ batch-nverts @ 0 0
+			SDL-RenderGeometry throw
+			display-renderer @ 0 SDL-SetRenderClipRect throw
+			display-renderer @ 0 SDL-RenderReadPixels
+			?dup 0= if -256 throw then batch-surface !
+			batch-surface @ SDL-Surface.w INT@
+			batch-surface @ SDL-Surface.h INT@
+			batch-surface @ SDL-Surface.format INT@
+			batch-surface @ SDL-Surface.pixels @
+			batch-surface @ SDL-Surface.pitch INT@
+			SDL-PIXELFORMAT-ARGB8888
+			batch-pix @
+			batch-w @ 4 *
+			SDL-ConvertPixels throw
+			batch-surface @ SDL-DestroySurface
+			display-renderer @ 0 SDL-SetRenderTarget throw
+			batch-tex @ SDL-DestroyTexture
+		then
+	then
+	0 tri-count !
+	0 batch-kind !
+	0 batch-pix !
+	0 batch-clip-w !
+	0 batch-clip-h !
+;
+
+: SET-BATCH-TARGET ( kind pix w h vx vy vw vh -- )
+	{: kind pix w h vx vy vw vh :}
+	display-open? @ 0= if -256 throw then
+	kind 1 <> kind 2 <> and if -256 throw then
+	w 0 <= h 0 <= or if -256 throw then
+	kind 2 = pix 0= and if -256 throw then
+	batch-kind @ kind = batch-pix @ pix = and
+	batch-w @ w = and batch-h @ h = and
+	batch-clip-x @ vx = and batch-clip-y @ vy = and
+	batch-clip-w @ vw = and batch-clip-h @ vh = and
+	if
+	else
+		batch-kind @ 0<> if FLUSH-BATCH then
+		kind batch-kind !
+		pix batch-pix !
+		w batch-w !
+		h batch-h !
+		vx batch-clip-x !
+		vy batch-clip-y !
+		vw batch-clip-w !
+		vh batch-clip-h !
+		0 tri-count !
+	then
+;
+
+\ -- SDL3 display and frame lifecycle ---------------------
+
+: APP-TITLE ( -- c-addr u )
+	SDL-PROP-APP-METADATA-NAME-STRING SDL-GetAppMetadataProperty
+	dup 0= if 2drop s" DODO" then
+;
 
 : DISPLAY-SIZE! ( w h -- )
 	{: w h :}
 	w 0 <= h 0 <= or if -256 throw then
-	w h (GFX-OPEN) throw
+	display-open? @ if
+		display-renderer @ w h SDL-LOGICAL-PRESENTATION-LETTERBOX
+		SDL-SetRenderLogicalPresentation throw
+	else
+		SDL-INIT-VIDEO SDL-Init throw
+		APP-TITLE
+		w h SDL-WINDOW-RESIZABLE SDL-CreateWindowAndRenderer throw
+		display-renderer !
+		display-window !
+		display-renderer @ w h SDL-LOGICAL-PRESENTATION-LETTERBOX
+		SDL-SetRenderLogicalPresentation throw
+		-1 display-open? !
+	then
 	w display-w !
 	h display-h !
-	-1 display-open? !
 ;
 
 : BEGIN-FRAME ( -- )
@@ -465,7 +705,8 @@ variable mm-c variable mm-r
 : END-FRAME ( -- )
 	frame? @ 0= if -256 throw then
 	LOAD-TARGET
-	(GFX-PRESENT) throw
+	FLUSH-BATCH
+	display-renderer @ SDL-RenderPresent throw
 	0 frame? !
 	0 target-kind !
 	0 target-raster !
@@ -478,12 +719,16 @@ variable mm-c variable mm-r
 	target-kind @ 1 = if
 		color -1 = if
 		else
-			(GFX-FLUSH) throw
-			color (GFX-CLEAR) throw
+			FLUSH-BATCH
+			display-renderer @ 0 SDL-SetRenderTarget throw
+			display-renderer @ 0 SDL-SetRenderClipRect throw
+			display-renderer @ SDL-BLENDMODE-NONE SDL-SetRenderDrawBlendMode throw
+			display-renderer @ color COLOR>RGB 255 SDL-SetRenderDrawColor throw
+			display-renderer @ SDL-RenderClear throw
 		then
 	else
-		(GFX-FLUSH) throw
-		tgt-pix @ tgt-w @ tgt-h @ * color PACK-COLOR (GFX-FILL)
+		FLUSH-BATCH
+		tgt-pix @ color PACK-COLOR tgt-w @ tgt-h @ * SDL-memset4 drop
 	then
 ;
 
@@ -508,6 +753,43 @@ variable mm-c variable mm-r
 	then
 ;
 
+: SET-RECT ( x y w h rect -- )
+	{: x y w h r :}
+	x r SDL-Rect.x INT!
+	y r SDL-Rect.y INT!
+	w r SDL-Rect.w INT!
+	h r SDL-Rect.h INT!
+;
+
+: MAKE-RASTER-SURFACE ( pix w h -- surface )
+	{: pix w h :}
+	w h SDL-PIXELFORMAT-ARGB8888 pix w 4 * SDL-CreateSurfaceFrom
+	?dup 0= if -256 throw then
+;
+
+: FLIP-MODE ( flags -- sdlflip )
+	{: f :}
+	0
+	f 1 and if SDL-FLIP-HORIZONTAL or then
+	f 2 and if SDL-FLIP-VERTICAL or then
+;
+
+: MAKE-BLIT-SURFACE ( src sx sy sw sh flags -- surface )
+	{: src sx sy sw sh flags :}
+	src r-pix @ src r-w @ src r-h @ MAKE-RASTER-SURFACE blit-src-surf !
+	blit-src-surf @ 1 0 SDL-SetSurfaceColorKey throw
+	sw sh SDL-PIXELFORMAT-ARGB8888 SDL-CreateSurface
+	?dup 0= if -256 throw then blit-tmp-surf !
+	sx sy sw sh rect-src SET-RECT
+	blit-src-surf @ rect-src blit-tmp-surf @ 0 SDL-BlendSurface throw
+	blit-tmp-surf @ 1 0 SDL-SetSurfaceColorKey throw
+	flags FLIP-MODE ?dup if
+		blit-tmp-surf @ swap SDL-FlipSurface throw
+	then
+	blit-src-surf @ SDL-DestroySurface
+	blit-tmp-surf @
+;
+
 variable cam-op
 
 : BLIT ( src sx sy sw sh dx dy flags -- )
@@ -519,14 +801,25 @@ variable cam-op
 	sw 0 <= or sh 0 <= or
 	if
 	else
-		(GFX-FLUSH) throw
+		FLUSH-BATCH
+		src sx sy sw sh flags MAKE-BLIT-SURFACE blit-tmp-surf !
 		target-kind @ 1 = if
-			src r-pix @ src r-w @ src r-h @ sx sy sw sh dx dy flags
-			(GFX-BLIT-DISPLAY) throw
+			display-renderer @ blit-tmp-surf @ SDL-CreateTextureFromSurface
+			?dup 0= if -256 throw then blit-tex !
+			blit-tex @ SDL-BLENDMODE-BLEND SDL-SetTextureBlendMode throw
+			blit-tex @ SDL-SCALEMODE-NEAREST SDL-SetTextureScaleMode throw
+			dx dy sw sh rect-dst SET-RECT
+			display-renderer @ 0 SDL-SetRenderTarget throw
+			display-renderer @ 0 SDL-SetRenderClipRect throw
+			display-renderer @ blit-tex @ 0 rect-dst SDL-RenderTexture throw
+			blit-tex @ SDL-DestroyTexture
+			blit-tmp-surf @ SDL-DestroySurface
 		else
-			src r-pix @ src r-w @ src r-h @
-			tgt-pix @ tgt-w @ tgt-h @
-			sx sy sw sh dx dy flags (GFX-BLIT-MEM) throw
+			tgt-pix @ tgt-w @ tgt-h @ MAKE-RASTER-SURFACE blit-dst-surf !
+			dx dy sw sh rect-dst SET-RECT
+			blit-tmp-surf @ 0 blit-dst-surf @ rect-dst SDL-BlendSurface throw
+			blit-tmp-surf @ SDL-DestroySurface
+			blit-dst-surf @ SDL-DestroySurface
 		then
 	then
 ;
@@ -549,7 +842,7 @@ variable rn-h
 	rn-w @ nr @ r-w !
 	rn-h @ nr @ r-h !
 	np @ nr @ r-pix !
-	np @ rn-w @ rn-h @ * 0 (GFX-FILL)
+	np @ 0 rn-w @ rn-h @ * SDL-memset4 drop
 	nr @
 ;
 
@@ -1163,10 +1456,9 @@ variable clip-n 0 clip-n !
 	clip-n @ TO-SCREEN
 	clip-n @ 3 < if exit then
 	target-kind @ tgt-pix @ tgt-w @ tgt-h @
-	cur-vx @ cur-vy @ cur-vw @ cur-vh @
-	(GFX-BATCH-TARGET) throw
+	cur-vx @ cur-vy @ cur-vw @ cur-vh @ SET-BATCH-TARGET
 	clip-n @ 1- 1 ?do
-		0 SV-AT i SV-AT i 1+ SV-AT (GFX-TRI) throw
+		0 SV-AT i SV-AT i 1+ SV-AT BATCH-ADD-TRIANGLE
 	loop
 ;
 
@@ -1181,7 +1473,7 @@ variable clip-n 0 clip-n !
 	in-geometry? @ 0= if -256 throw then
 	0 in-geometry? !
 	0 pending-count !
-	(GFX-FLUSH) throw
+	FLUSH-BATCH
 ;
 
 : TRIANGLE ( -- )

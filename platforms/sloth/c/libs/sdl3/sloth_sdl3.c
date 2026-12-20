@@ -498,8 +498,80 @@ void sloth2SDL3_RenderGeometry_(X* x) {
 		? 0 : -256);
 }
 
+void sloth2SDL3_CreateTexture_(X* x) {
+	int h = (int)sloth_pop(x);
+	int w = (int)sloth_pop(x);
+	SDL_TextureAccess access = (SDL_TextureAccess)sloth_pop(x);
+	SDL_PixelFormat format = (SDL_PixelFormat)sloth_pop(x);
+	SDL_Renderer *renderer = (SDL_Renderer *)sloth_pop(x);
+	sloth_push(x, (CELL)SDL_CreateTexture(renderer, format, access, w, h));
+}
+
+void sloth2SDL3_DestroyTexture_(X* x) {
+	SDL_DestroyTexture((SDL_Texture *)sloth_pop(x));
+}
+
+void sloth2SDL3_UpdateTexture_(X* x) {
+	int pitch = (int)sloth_pop(x);
+	const void *pixels = (const void *)sloth_pop(x);
+	const SDL_Rect *rect = (const SDL_Rect *)sloth_pop(x);
+	SDL_Texture *texture = (SDL_Texture *)sloth_pop(x);
+	sloth_push(x, SDL_UpdateTexture(texture, rect, pixels, pitch) ? 0 : -256);
+}
+
+void sloth2SDL3_SetTextureBlendMode_(X* x) {
+	SDL_BlendMode mode = (SDL_BlendMode)sloth_pop(x);
+	SDL_Texture *texture = (SDL_Texture *)sloth_pop(x);
+	sloth_push(x, SDL_SetTextureBlendMode(texture, mode) ? 0 : -256);
+}
+
+void sloth2SDL3_SetTextureScaleMode_(X* x) {
+	SDL_ScaleMode mode = (SDL_ScaleMode)sloth_pop(x);
+	SDL_Texture *texture = (SDL_Texture *)sloth_pop(x);
+	sloth_push(x, SDL_SetTextureScaleMode(texture, mode) ? 0 : -256);
+}
+
+void sloth2SDL3_CreateTextureFromSurface_(X* x) {
+	SDL_Surface *surface = (SDL_Surface *)sloth_pop(x);
+	SDL_Renderer *renderer = (SDL_Renderer *)sloth_pop(x);
+	sloth_push(x, (CELL)SDL_CreateTextureFromSurface(renderer, surface));
+}
+
+void sloth2SDL3_RenderTexture_(X* x) {
+	const SDL_FRect *dstrect = (const SDL_FRect *)sloth_pop(x);
+	const SDL_FRect *srcrect = (const SDL_FRect *)sloth_pop(x);
+	SDL_Texture *texture = (SDL_Texture *)sloth_pop(x);
+	SDL_Renderer *renderer = (SDL_Renderer *)sloth_pop(x);
+	sloth_push(x, SDL_RenderTexture(renderer, texture, srcrect, dstrect)
+		? 0 : -256);
+}
+
+void sloth2SDL3_SetRenderTarget_(X* x) {
+	SDL_Texture *texture = (SDL_Texture *)sloth_pop(x);
+	SDL_Renderer *renderer = (SDL_Renderer *)sloth_pop(x);
+	sloth_push(x, SDL_SetRenderTarget(renderer, texture) ? 0 : -256);
+}
+
+void sloth2SDL3_SetRenderClipRect_(X* x) {
+	const SDL_Rect *rect = (const SDL_Rect *)sloth_pop(x);
+	SDL_Renderer *renderer = (SDL_Renderer *)sloth_pop(x);
+	sloth_push(x, SDL_SetRenderClipRect(renderer, rect) ? 0 : -256);
+}
+
+void sloth2SDL3_SetRenderDrawBlendMode_(X* x) {
+	SDL_BlendMode mode = (SDL_BlendMode)sloth_pop(x);
+	SDL_Renderer *renderer = (SDL_Renderer *)sloth_pop(x);
+	sloth_push(x, SDL_SetRenderDrawBlendMode(renderer, mode) ? 0 : -256);
+}
+
+void sloth2SDL3_RenderReadPixels_(X* x) {
+	const SDL_Rect *rect = (const SDL_Rect *)sloth_pop(x);
+	SDL_Renderer *renderer = (SDL_Renderer *)sloth_pop(x);
+	sloth_push(x, (CELL)SDL_RenderReadPixels(renderer, rect));
+}
+
 void sloth2SDL3_RenderPresent_(X* x) {
-	sloth_push(x, 
+	sloth_push(x,
 		SDL_RenderPresent((SDL_Renderer *)sloth_pop(x))
 		? 0 : -256);
 }
@@ -539,6 +611,60 @@ void sloth2SDL3_RenderDebugTextFormati_(X* x) {
 	sloth_push(x,
 		SDL_RenderDebugTextFormat(renderer, dx, dy, fmt_str, arg1)
 		? 0 : -256);
+}
+
+void sloth2SDL3_CreateSurface_(X* x) {
+	SDL_PixelFormat format = (SDL_PixelFormat)sloth_pop(x);
+	int h = (int)sloth_pop(x);
+	int w = (int)sloth_pop(x);
+	sloth_push(x, (CELL)SDL_CreateSurface(w, h, format));
+}
+
+void sloth2SDL3_CreateSurfaceFrom_(X* x) {
+	int pitch = (int)sloth_pop(x);
+	void *pixels = (void *)sloth_pop(x);
+	SDL_PixelFormat format = (SDL_PixelFormat)sloth_pop(x);
+	int h = (int)sloth_pop(x);
+	int w = (int)sloth_pop(x);
+	sloth_push(x, (CELL)SDL_CreateSurfaceFrom(w, h, format, pixels, pitch));
+}
+
+void sloth2SDL3_DestroySurface_(X* x) {
+	SDL_DestroySurface((SDL_Surface *)sloth_pop(x));
+}
+
+void sloth2SDL3_SetSurfaceColorKey_(X* x) {
+	Uint32 key = (Uint32)sloth_pop(x);
+	bool enabled = sloth_pop(x) != 0;
+	SDL_Surface *surface = (SDL_Surface *)sloth_pop(x);
+	sloth_push(x, SDL_SetSurfaceColorKey(surface, enabled, key) ? 0 : -256);
+}
+
+void sloth2SDL3_BlitSurface_(X* x) {
+	const SDL_Rect *dstrect = (const SDL_Rect *)sloth_pop(x);
+	SDL_Surface *dst = (SDL_Surface *)sloth_pop(x);
+	const SDL_Rect *srcrect = (const SDL_Rect *)sloth_pop(x);
+	SDL_Surface *src = (SDL_Surface *)sloth_pop(x);
+	sloth_push(x, SDL_BlitSurface(src, srcrect, dst, dstrect) ? 0 : -256);
+}
+
+void sloth2SDL3_FlipSurface_(X* x) {
+	SDL_FlipMode flip = (SDL_FlipMode)sloth_pop(x);
+	SDL_Surface *surface = (SDL_Surface *)sloth_pop(x);
+	sloth_push(x, SDL_FlipSurface(surface, flip) ? 0 : -256);
+}
+
+void sloth2SDL3_ConvertPixels_(X* x) {
+	int dstpitch = (int)sloth_pop(x);
+	void *dst = (void *)sloth_pop(x);
+	SDL_PixelFormat dstfmt = (SDL_PixelFormat)sloth_pop(x);
+	int srcpitch = (int)sloth_pop(x);
+	const void *src = (const void *)sloth_pop(x);
+	SDL_PixelFormat srcfmt = (SDL_PixelFormat)sloth_pop(x);
+	int h = (int)sloth_pop(x);
+	int w = (int)sloth_pop(x);
+	sloth_push(x, SDL_ConvertPixels(w, h, srcfmt, src, srcpitch,
+	                               dstfmt, dst, dstpitch) ? 0 : -256);
 }
 
 /* SDL_filesystem.h */
@@ -719,6 +845,13 @@ void sloth2SDL3_randf_(X* x) {
 void sloth2SDL3_fabsf_(X* x) {
 	float mag = (float)sloth_f_pop(x);
 	sloth_f_push(x, SDL_fabsf(mag));
+}
+
+void sloth2SDL3_memset4_(X* x) {
+	size_t dwords = (size_t)sloth_pop(x);
+	Uint32 val = (Uint32)sloth_pop(x);
+	void *dst = (void *)sloth_pop(x);
+	sloth_push(x, (CELL)SDL_memset4(dst, val, dwords));
 }
 
 void sloth2SDL3_sin_(X* x) {
@@ -1026,7 +1159,51 @@ void sloth_bootstrap_SDL3(X* x) {
 	SLOTH2SDL3_CODE("SDL-RenderRect", RenderRect);
 	SLOTH2SDL3_CODE("SDL-RenderFillRect", RenderFillRect);
 	SLOTH2SDL3_CODE("SDL-RenderFillRects", RenderFillRects);
+	sloth_constant(x, SDL_PIXELFORMAT_ARGB8888, "SDL-PIXELFORMAT-ARGB8888");
+	sloth_constant(x, SDL_TEXTUREACCESS_STREAMING, "SDL-TEXTUREACCESS-STREAMING");
+	sloth_constant(x, SDL_TEXTUREACCESS_TARGET, "SDL-TEXTUREACCESS-TARGET");
+	sloth_constant(x, SDL_SCALEMODE_NEAREST, "SDL-SCALEMODE-NEAREST");
+	sloth_constant(x, SDL_BLENDMODE_NONE, "SDL-BLENDMODE-NONE");
+	sloth_constant(x, SDL_BLENDMODE_BLEND, "SDL-BLENDMODE-BLEND");
+	sloth_constant(x, SDL_FLIP_HORIZONTAL, "SDL-FLIP-HORIZONTAL");
+	sloth_constant(x, SDL_FLIP_VERTICAL, "SDL-FLIP-VERTICAL");
+
+	sloth_evaluate(x,
+		"BEGIN-STRUCTURE SDL-Rect "
+		"  INTFIELD: SDL-Rect.x "
+		"  INTFIELD: SDL-Rect.y "
+		"  INTFIELD: SDL-Rect.w "
+		"  INTFIELD: SDL-Rect.h "
+		"END-STRUCTURE "
+		"BEGIN-STRUCTURE SDL-Surface "
+		"  INTFIELD: SDL-Surface.flags "
+		"  INTFIELD: SDL-Surface.format "
+		"  INTFIELD: SDL-Surface.w "
+		"  INTFIELD: SDL-Surface.h "
+		"  INTFIELD: SDL-Surface.pitch "
+		"  FIELD: SDL-Surface.pixels "
+		"END-STRUCTURE ");
+
 	SLOTH2SDL3_CODE("SDL-RenderGeometry", RenderGeometry);
+
+	SLOTH2SDL3_CODE("SDL-CreateTexture", CreateTexture);
+	SLOTH2SDL3_CODE("SDL-DestroyTexture", DestroyTexture);
+	SLOTH2SDL3_CODE("SDL-UpdateTexture", UpdateTexture);
+	SLOTH2SDL3_CODE("SDL-SetTextureBlendMode", SetTextureBlendMode);
+	SLOTH2SDL3_CODE("SDL-SetTextureScaleMode", SetTextureScaleMode);
+	SLOTH2SDL3_CODE("SDL-CreateTextureFromSurface", CreateTextureFromSurface);
+	SLOTH2SDL3_CODE("SDL-RenderTexture", RenderTexture);
+	SLOTH2SDL3_CODE("SDL-SetRenderTarget", SetRenderTarget);
+	SLOTH2SDL3_CODE("SDL-SetRenderClipRect", SetRenderClipRect);
+	SLOTH2SDL3_CODE("SDL-SetRenderDrawBlendMode", SetRenderDrawBlendMode);
+	SLOTH2SDL3_CODE("SDL-RenderReadPixels", RenderReadPixels);
+	SLOTH2SDL3_CODE("SDL-CreateSurface", CreateSurface);
+	SLOTH2SDL3_CODE("SDL-CreateSurfaceFrom", CreateSurfaceFrom);
+	SLOTH2SDL3_CODE("SDL-DestroySurface", DestroySurface);
+	SLOTH2SDL3_CODE("SDL-SetSurfaceColorKey", SetSurfaceColorKey);
+	SLOTH2SDL3_CODE("SDL-BlendSurface", BlitSurface);
+	SLOTH2SDL3_CODE("SDL-FlipSurface", FlipSurface);
+	SLOTH2SDL3_CODE("SDL-ConvertPixels", ConvertPixels);
 	SLOTH2SDL3_CODE("SDL-RenderPresent", RenderPresent);
 	SLOTH2SDL3_CODE("SDL-RenderDebugText", RenderDebugText);
 	SLOTH2SDL3_CODE("SDL-RenderDebugTextFormati", RenderDebugTextFormati);
@@ -1124,4 +1301,5 @@ void sloth_bootstrap_SDL3(X* x) {
 	SLOTH2SDL3_CODE("SDL-randf", randf)
 	SLOTH2SDL3_CODE("SDL-fabsf", fabsf);
 	SLOTH2SDL3_CODE("SDL-sin", sin);
+	SLOTH2SDL3_CODE("SDL-memset4", memset4);
 }

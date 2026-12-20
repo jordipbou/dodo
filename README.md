@@ -28,10 +28,9 @@ DODO is Forth-first at the model level: API words, state, maths and policy live 
 
 - `platforms/sloth/c/` — Sloth C platform (`dodo.c`, `CMakeLists.txt`).
   - `dodo_common.h` — header-only base shared by the libraries: exposes the host C `int` type (`INTS`, `INT@`, `INT!`, `INTALIGNED`, `INTFIELD:`). Not a linkable library.
-  - `libs/sdl3/` — SDL3-backed video, audio and input.
+  - `libs/sdl3/` — SDL3-backed video, rendering, audio and input (the native SDL3 word vocabulary).
   - `libs/geninput/` — input generation from code (keyboard)
   - `libs/system/` — host shell and directory access.
-  - `libs/graphics/` — SDL3 backend (display, clear, fill, blits, batched geometry) for the Forth graphics API.
 - `4th/dodo/` — cross-platform Forth layer (`graphics.4th`, `media.4th`, `sqlite.4th`, `media_examples/`, `sdl3_examples/`).
 - `tests/` — Forth smoke tests (`graphics.4th`, `display.4th`).
 

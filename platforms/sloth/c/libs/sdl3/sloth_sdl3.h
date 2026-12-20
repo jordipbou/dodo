@@ -17,6 +17,7 @@
 #include <SDL3/SDL_tray.h>
 #include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_surface.h>
 
 /* SDL_init.h */
 void sloth2SDL3_Init_(X* x);
@@ -76,6 +77,24 @@ void sloth2SDL3_RenderRect_(X* x);
 void sloth2SDL3_RenderFillRect_(X* x);
 void sloth2SDL3_RenderFillRects_(X* x);
 void sloth2SDL3_RenderGeometry_(X* x);
+void sloth2SDL3_CreateTexture_(X* x);
+void sloth2SDL3_DestroyTexture_(X* x);
+void sloth2SDL3_UpdateTexture_(X* x);
+void sloth2SDL3_SetTextureBlendMode_(X* x);
+void sloth2SDL3_SetTextureScaleMode_(X* x);
+void sloth2SDL3_CreateTextureFromSurface_(X* x);
+void sloth2SDL3_RenderTexture_(X* x);
+void sloth2SDL3_SetRenderTarget_(X* x);
+void sloth2SDL3_SetRenderClipRect_(X* x);
+void sloth2SDL3_SetRenderDrawBlendMode_(X* x);
+void sloth2SDL3_RenderReadPixels_(X* x);
+void sloth2SDL3_CreateSurface_(X* x);
+void sloth2SDL3_CreateSurfaceFrom_(X* x);
+void sloth2SDL3_DestroySurface_(X* x);
+void sloth2SDL3_SetSurfaceColorKey_(X* x);
+void sloth2SDL3_BlitSurface_(X* x);
+void sloth2SDL3_FlipSurface_(X* x);
+void sloth2SDL3_ConvertPixels_(X* x);
 void sloth2SDL3_RenderPresent_(X* x);
 void sloth2SDL3_RenderDebugText_(X* x);
 void sloth2SDL3_RenderDebugTextFormati_(X* x);
@@ -109,6 +128,7 @@ void sloth2SDL3_rand_(X* x);
 void sloth2SDL3_randf_(X* x);
 void sloth2SDL3_fabsf_(X* x);
 void sloth2SDL3_sin_(X* x);
+void sloth2SDL3_memset4_(X* x);
 
 void sloth_bootstrap_SDL3(X* x);
 
