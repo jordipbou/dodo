@@ -1,6 +1,7 @@
 #include <sloth.h>
 #include <file.h>
 #include <memory.h>
+#include <facility.h>
 #include <cpnbi.h>
 #include <sloth_sdl3.h>
 #include <sloth_geninput.h>
@@ -73,6 +74,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 	ctx = sloth_create(512, SLOTH_DICTIONARY_SIZE, SLOTH_LAST_USED_VAR);
 
 	sloth_bootstrap(ctx);
+	sloth_bootstrap_facility_word_set(ctx);
 	sloth_bootstrap_file_word_set(ctx);
 	sloth_bootstrap_memory_word_set(ctx);
 
@@ -93,6 +95,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 	err = sloth_include(ctx, "dodo/graphics.4th");
 	if (err) {
 		show_exception(ctx, err, "dodo/graphics.4th");
+		return SDL_APP_FAILURE;
+	}
+	err = sloth_include(ctx, "dodo/time.4th");
+	if (err) {
+		show_exception(ctx, err, "dodo/time.4th");
 		return SDL_APP_FAILURE;
 	}
 
