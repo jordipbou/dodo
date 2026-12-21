@@ -68,7 +68,9 @@ r @ check
 	2 3 250 250 250 rgb pixel!
 	2 3 250 250 250 check-px
 ;
-r @ ' test-raster-basic with-raster
+r @ begin-raster
+	test-raster-basic
+end-raster
 
 : test-raster-clear ( -- )
 	250 250 250 rgb clear
@@ -76,7 +78,9 @@ r @ ' test-raster-basic with-raster
 	transparent clear
 	0 0 pixel@ transparent = check
 ;
-r @ ' test-raster-clear with-raster
+r @ begin-raster
+	test-raster-clear
+end-raster
 
 \ -- Blit --------------------------------------------------
 
@@ -90,7 +94,9 @@ variable src variable dst
 	0 1 0 0 255 rgb pixel!
 	1 1 transparent pixel!
 ;
-src @ ' fill-src with-raster
+src @ begin-raster
+	fill-src
+end-raster
 
 : test-blit ( -- )
 	fill-bg
@@ -101,7 +107,9 @@ src @ ' fill-src with-raster
 	2 2 10 20 30 check-px
 	0 0 10 20 30 check-px
 ;
-dst @ ' test-blit with-raster
+dst @ begin-raster
+	test-blit
+end-raster
 
 : test-blit-flip ( -- )
 	fill-bg
@@ -110,7 +118,9 @@ dst @ ' test-blit with-raster
 	2 1 255 0 0 check-px
 	1 2 10 20 30 check-px
 ;
-dst @ ' test-blit-flip with-raster
+dst @ begin-raster
+	test-blit-flip
+end-raster
 
 : test-blit-flipv ( -- )
 	fill-bg
@@ -119,7 +129,9 @@ dst @ ' test-blit-flip with-raster
 	2 1 10 20 30 check-px
 	1 2 255 0 0 check-px
 ;
-dst @ ' test-blit-flipv with-raster
+dst @ begin-raster
+	test-blit-flipv
+end-raster
 
 \ -- Geometry into a raster -------------------------------
 
@@ -132,7 +144,11 @@ g @ check
 variable fullvp
 0 0 64 64 0 viewport-new fullvp !
 : clear-colour ( -- ) fill-bg ;
-: prep-scene ( -- ) fullvp @ ['] clear-colour with-viewport ;
+: prep-scene ( -- )
+	fullvp @ begin-viewport
+	clear-colour
+	end-viewport
+;
 
 : tri-body ( color -- )
 	vertex-color
@@ -155,7 +171,9 @@ variable fullvp
 	20 20 10 20 30 check-px
 	32 20 10 20 30 check-px
 ;
-g @ ' test-tri with-raster
+g @ begin-raster
+	test-tri
+end-raster
 
 : draw-backface ( -- )
 	begin-geometry
@@ -172,7 +190,9 @@ g @ ' test-tri with-raster
 	draw-backface
 	36 36 10 20 30 check-px
 ;
-g @ ' test-backface with-raster
+g @ begin-raster
+	test-backface
+end-raster
 
 : draw-far-first ( -- )
 	begin-geometry
@@ -212,8 +232,12 @@ g @ ' test-backface with-raster
 	prep-scene draw-near-first
 	36 36 0 200 0 check-px
 ;
-g @ ' test-depth-1 with-raster
-g @ ' test-depth-2 with-raster
+g @ begin-raster
+	test-depth-1
+end-raster
+g @ begin-raster
+	test-depth-2
+end-raster
 
 : draw-clipped-near ( -- )
 	begin-geometry
@@ -243,8 +267,12 @@ g @ ' test-depth-2 with-raster
 	prep-scene draw-clipped-far
 	36 36 10 20 30 check-px
 ;
-g @ ' test-clip-near with-raster
-g @ ' test-clip-far with-raster
+g @ begin-raster
+	test-clip-near
+end-raster
+g @ begin-raster
+	test-clip-far
+end-raster
 
 : draw-lit ( -- )
 	begin-geometry
@@ -267,7 +295,9 @@ g @ ' test-clip-far with-raster
 	36 36 125 50 25 check-px
 	1.0e 0.0e 0.0e 1.0e 0.0e light!
 ;
-g @ ' test-light with-raster
+g @ begin-raster
+	test-light
+end-raster
 
 : draw-smooth ( -- )
 	begin-geometry
@@ -288,7 +318,9 @@ g @ ' test-light with-raster
 	ar @ ag @ > check
 	ar @ ab @ > check
 ;
-g @ ' test-smooth with-raster
+g @ begin-raster
+	test-smooth
+end-raster
 
 \ -- Transforms -------------------------------------------
 
@@ -301,14 +333,16 @@ g @ ' test-smooth with-raster
 
 : test-translate-scope ( -- )
 	prep-scene
-	['] draw-shifted with-transform
+	begin-transform draw-shifted end-transform
 	40 36 250 40 40 check-px
 	32 32 10 20 30 check-px
 	\ The scope restored the identity transform.
 	draw-tri
 	36 36 250 40 40 check-px
 ;
-g @ ' test-translate-scope with-raster
+g @ begin-raster
+	test-translate-scope
+end-raster
 
 create xf 16 floats allot
 
@@ -327,12 +361,14 @@ create xf 16 floats allot
 ;
 : test-transform-save ( -- )
 	prep-scene
-	['] save-shift with-transform
-	['] mul-shift with-transform
+	begin-transform save-shift end-transform
+	begin-transform mul-shift end-transform
 	40 36 250 40 40 check-px
 	32 32 10 20 30 check-px
 ;
-g @ ' test-transform-save with-raster
+g @ begin-raster
+	test-transform-save
+end-raster
 
 \ -- Cameras ----------------------------------------------
 
@@ -372,15 +408,19 @@ test-camera-basis
 	cam @ 160.0e camera-ortho
 	cam @ 0.1e 100.0e camera-clip
 	prep-scene
-	cam @ ['] draw-ortho-small with-camera
+	cam @ begin-camera
+	draw-ortho-small
+	end-camera
 	\ 160 world units across 64 px: the triangle is about 8 px wide.
 	33 33 100 200 50 check-px
 	38 36 10 20 30 check-px
-	\ with-camera restores the default camera (1 unit = 1 pixel).
+	\ end-camera restores the default camera (1 unit = 1 pixel).
 	draw-ortho-small
 	38 36 100 200 50 check-px
 ;
-g @ ' test-camera-config with-raster
+g @ begin-raster
+	test-camera-config
+end-raster
 
 : draw-persp ( -- )
 	begin-geometry
@@ -394,11 +434,15 @@ g @ ' test-camera-config with-raster
 	cam @ 0.9e camera-perspective
 	cam @ 0.1e 100.0e camera-clip
 	prep-scene
-	cam @ ['] draw-persp with-camera
+	cam @ begin-camera
+	draw-persp
+	end-camera
 	\ The triangle covers the origin at z=0, 4 units in front.
 	34 34 120 180 220 check-px
 ;
-g @ ' test-camera-persp with-raster
+g @ begin-raster
+	test-camera-persp
+end-raster
 
 \ -- Viewports --------------------------------------------
 
@@ -418,11 +462,15 @@ vp @ 0= 0= check
 
 : test-viewport ( -- )
 	prep-scene
-	vp @ ['] draw-big with-viewport
+	vp @ begin-viewport
+	draw-big
+	end-viewport
 	16 16 200 100 250 check-px
 	40 40 10 20 30 check-px
 ;
-g @ ' test-viewport with-raster
+g @ begin-raster
+	test-viewport
+end-raster
 
 fullvp @ destroy
 vp @ destroy

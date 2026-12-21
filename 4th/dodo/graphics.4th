@@ -128,6 +128,7 @@ BEGIN-STRUCTURE scope
 	FIELD: sc-camera
 	FALIGNED 16 FLOATS +FIELD sc-model
 	FALIGNED light +FIELD sc-light
+	FIELD: sc-scope-kind
 END-STRUCTURE
 
 \ -- State -----------------------------------------------
@@ -466,6 +467,7 @@ variable mm-c variable mm-r
 	0 vp-w !
 	0 vp-h !
 	0 active-camera !
+	0 scope-depth !
 	model MAT-IDENTITY
 	RESET-LIGHT
 	0 in-geometry? !
@@ -870,9 +872,17 @@ variable rn-h
 
 \ -- Views, scopes and state save/restore ------------------
 
-: PUSH-SCOPE ( -- slot )
+1 constant SCOPE-RASTER
+2 constant SCOPE-VIEWPORT
+3 constant SCOPE-CAMERA
+4 constant SCOPE-TRANSFORM
+
+: PUSH-SCOPE ( kind -- )
 	scope-depth @ 64 >= if -256 throw then
-	scope-depth @ scope * scope-pool + {: slot :}
+	scope-depth @ scope * scope-pool +
+	swap
+	{: slot kind :}
+	kind slot sc-scope-kind !
 	scope-depth @ 1+ scope-depth !
 	target-kind @ slot sc-kind !
 	target-raster @ slot sc-raster !
@@ -884,11 +894,12 @@ variable rn-h
 	active-camera @ slot sc-camera !
 	model slot sc-model 16 floats move
 	cur-light slot sc-light light move
-	slot
 ;
 
-: POP-SCOPE-RESTORE ( slot -- )
-	{: slot :}
+: POP-SCOPE ( kind -- )
+	scope-depth @ 0= if -256 throw then
+	scope-depth @ 1- scope * scope-pool + {: slot :}
+	slot sc-scope-kind @ <> if -256 throw then
 	slot sc-kind @ target-kind !
 	slot sc-raster @ target-raster !
 	slot sc-vp-def @ vp-default? !
@@ -900,13 +911,6 @@ variable rn-h
 	slot sc-model model 16 floats move
 	slot sc-light cur-light light move
 	scope-depth @ 1- scope-depth !
-;
-
-: RUN-SCOPED ( slot xt -- )
-	swap >r
-	catch
-	r> POP-SCOPE-RESTORE
-	if throw then
 ;
 
 : COMPUTE-VIEWPORT ( -- flag )
@@ -930,13 +934,16 @@ variable rn-h
 	then
 ;
 
-: WITH-RASTER ( raster xt -- )
-	{: r xt :}
+: BEGIN-RASTER ( raster -- )
+	{: r :}
 	r 1 VALID-OBJ? 0= if -256 throw then
-	PUSH-SCOPE
+	SCOPE-RASTER PUSH-SCOPE
 	2 target-kind !
 	r target-raster !
-	xt RUN-SCOPED
+;
+
+: END-RASTER ( -- )
+	SCOPE-RASTER POP-SCOPE
 ;
 
 : VIEWPORT-NEW ( x y w h camera -- viewport )
@@ -951,33 +958,41 @@ variable rn-h
 	cam over v-camera !
 ;
 
-: WITH-VIEWPORT ( viewport xt -- )
-	{: vp xt :}
+: BEGIN-VIEWPORT ( viewport -- )
+	{: vp :}
 	vp 3 VALID-OBJ? 0= if -256 throw then
 	vp v-camera @ ?dup if 2 VALID-OBJ? 0= if -256 throw then then
 	LOAD-TARGET
-	PUSH-SCOPE
+	SCOPE-VIEWPORT PUSH-SCOPE
 	0 vp-default? !
 	vp v-x @ vp-x !
 	vp v-y @ vp-y !
 	vp v-w @ vp-w !
 	vp v-h @ vp-h !
 	vp v-camera @ active-camera !
-	xt RUN-SCOPED
 ;
 
-: WITH-CAMERA ( camera xt -- )
-	{: cam xt :}
+: END-VIEWPORT ( -- )
+	SCOPE-VIEWPORT POP-SCOPE
+;
+
+: BEGIN-CAMERA ( camera -- )
+	{: cam :}
 	cam 2 VALID-OBJ? 0= if -256 throw then
-	PUSH-SCOPE
+	SCOPE-CAMERA PUSH-SCOPE
 	cam active-camera !
-	xt RUN-SCOPED
 ;
 
-: WITH-TRANSFORM ( xt -- )
-	{: xt :}
-	PUSH-SCOPE
-	xt RUN-SCOPED
+: END-CAMERA ( -- )
+	SCOPE-CAMERA POP-SCOPE
+;
+
+: BEGIN-TRANSFORM ( -- )
+	SCOPE-TRANSFORM PUSH-SCOPE
+;
+
+: END-TRANSFORM ( -- )
+	SCOPE-TRANSFORM POP-SCOPE
 ;
 
 \ -- Camera words ----------------------------------------
