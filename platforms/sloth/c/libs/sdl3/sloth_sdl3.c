@@ -73,6 +73,11 @@ void sloth2SDL3_GetError_(X* x) {
 	sloth_push(x, strlen(msg));
 }
 
+/* SDL_stdinc.h */
+void sloth2SDL3_Free_(X* x) {
+	SDL_free((void *)sloth_pop(x));
+}
+
 /* SDL_events.h */
 void sloth2SDL3_Event_type_(X* x) { /* NOOP */ }
 void sloth2SDL3_Event_event_(X* x) { 
@@ -173,13 +178,40 @@ void sloth2SDL3_PushEvent_(X* x) {
 }
 
 /* SDL_keyboard.h */
+void sloth2SDL3_GetKeyboardState_(X* x) {
+	int *numkeys = (int *)sloth_pop(x);
+	sloth_push(x, (CELL)SDL_GetKeyboardState(numkeys));
+}
+
+/* SDL_mouse.h */
+void sloth2SDL3_GetMouseState_(X* x) {
+	float *y = (float *)sloth_pop(x);
+	float *xpos = (float *)sloth_pop(x);
+	SDL_MouseButtonFlags buttons = SDL_GetMouseState(xpos, y);
+	sloth_push(x, (CELL)buttons);
+}
 
 /* SDL_joystick.h */
+void sloth2SDL3_GetJoysticks_(X* x) {
+	int *count = (int *)sloth_pop(x);
+	sloth_push(x, (CELL)SDL_GetJoysticks(count));
+}
+
+void sloth2SDL3_JoystickConnected_(X* x) {
+	SDL_Joystick *joystick = (SDL_Joystick *)sloth_pop(x);
+	sloth_push(x, SDL_JoystickConnected(joystick) ? 1 : 0);
+}
+
 void sloth2SDL3_GetJoystickNameForID_(X* x) {
 	SDL_JoystickID joystick = (SDL_JoystickID)sloth_pop(x);
 	const char *name = SDL_GetJoystickNameForID(joystick);
-	sloth_push(x, (CELL)name);
-	sloth_push(x, strlen(name));
+	if (!name) {
+		sloth_push(x, 0);
+		sloth_push(x, 0);
+	} else {
+		sloth_push(x, (CELL)name);
+		sloth_push(x, strlen(name));
+	}
 }
 
 void sloth2SDL3_OpenJoystick_(X* x) {
@@ -190,8 +222,13 @@ void sloth2SDL3_OpenJoystick_(X* x) {
 void sloth2SDL3_GetJoystickName_(X* x) {
 	SDL_Joystick *joystick = (SDL_Joystick *)sloth_pop(x);
 	const char *name = SDL_GetJoystickName(joystick);
-	sloth_push(x, (CELL)name);
-	sloth_push(x, strlen(name));
+	if (!name) {
+		sloth_push(x, 0);
+		sloth_push(x, 0);
+	} else {
+		sloth_push(x, (CELL)name);
+		sloth_push(x, strlen(name));
+	}
 }
 
 void sloth2SDL3_GetJoystickID_(X* x) {
@@ -597,6 +634,17 @@ void sloth2SDL3_RenderDebugText_(X* x) {
 	}
 	sloth_push(x,
 		SDL_RenderDebugText(renderer, fx, fy, str)
+		? 0 : -256);
+}
+
+void sloth2SDL3_RenderCoordinatesFromWindow_(X* x) {
+	float *y = (float *)sloth_pop(x);
+	float *xout = (float *)sloth_pop(x);
+	float wy = (float)sloth_f_pop(x);
+	float wx = (float)sloth_f_pop(x);
+	SDL_Renderer *renderer = (SDL_Renderer *)sloth_pop(x);
+	sloth_push(x,
+		SDL_RenderCoordinatesFromWindow(renderer, wx, wy, xout, y)
 		? 0 : -256);
 }
 
@@ -1217,6 +1265,14 @@ void sloth_bootstrap_SDL3(X* x) {
 
 	/* SDL_filesystem.h */
 	SLOTH2SDL3_CODE("SDL-GetBasePath", GetBasePath);
+
+	SLOTH2SDL3_CODE("SDL-Free", Free);
+	SLOTH2SDL3_CODE("SDL-GetKeyboardState", GetKeyboardState);
+	SLOTH2SDL3_CODE("SDL-GetMouseState", GetMouseState);
+	SLOTH2SDL3_CODE("SDL-GetJoysticks", GetJoysticks);
+	SLOTH2SDL3_CODE("SDL-JoystickConnected", JoystickConnected);
+	SLOTH2SDL3_CODE("SDL-RenderCoordinatesFromWindow",
+		RenderCoordinatesFromWindow);
 
 	/* SDL_video.h */
 	sloth_constant(x, SDL_WINDOW_FULLSCREEN, "SDL-WINDOW-FULLSCREEN");

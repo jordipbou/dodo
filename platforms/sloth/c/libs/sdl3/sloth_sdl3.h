@@ -6,6 +6,7 @@
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keyboard.h>
+#include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_joystick.h>
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_timer.h>
@@ -28,13 +29,22 @@ void sloth2SDL3_GetAppMetadataProperty_(X* x);
 /* SDL_error.h */
 void sloth2SDL3_GetError_(X* x);
 
+/* SDL_stdinc.h */
+void sloth2SDL3_Free_(X* x);
+
 /* SDL_events.h */
 void sloth2SDL3_WaitEvent_(X* x);
 void sloth2SDL3_PushEvent_(X* x);
 
 /* SDL_keyboard.h */
+void sloth2SDL3_GetKeyboardState_(X* x);
+
+/* SDL_mouse.h */
+void sloth2SDL3_GetMouseState_(X* x);
 
 /* SDL_joystick.h */
+void sloth2SDL3_GetJoysticks_(X* x);
+void sloth2SDL3_JoystickConnected_(X* x);
 void sloth2SDL3_GetJoystickNameForID_(X* x);
 void sloth2SDL3_OpenJoystick_(X* x);
 void sloth2SDL3_GetJoystickName_(X* x);
@@ -84,6 +94,7 @@ void sloth2SDL3_SetTextureBlendMode_(X* x);
 void sloth2SDL3_SetTextureScaleMode_(X* x);
 void sloth2SDL3_CreateTextureFromSurface_(X* x);
 void sloth2SDL3_RenderTexture_(X* x);
+void sloth2SDL3_RenderCoordinatesFromWindow_(X* x);
 void sloth2SDL3_SetRenderTarget_(X* x);
 void sloth2SDL3_SetRenderClipRect_(X* x);
 void sloth2SDL3_SetRenderDrawBlendMode_(X* x);
