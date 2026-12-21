@@ -165,6 +165,7 @@ variable blit-tex 0 blit-tex !
 variable sort-i variable sort-j variable sort-k
 create rect-src SDL-Rect allot
 create rect-dst SDL-Rect allot
+create frect-dst SDL-FRect allot
 create clip-rect SDL-Rect allot
 
 variable target-kind   0 target-kind !
@@ -811,10 +812,13 @@ variable cam-op
 			?dup 0= if -256 throw then blit-tex !
 			blit-tex @ SDL-BLENDMODE-BLEND SDL-SetTextureBlendMode throw
 			blit-tex @ SDL-SCALEMODE-NEAREST SDL-SetTextureScaleMode throw
-			dx dy sw sh rect-dst SET-RECT
+			dx s>f frect-dst SDL-FRect.x SF!
+			dy s>f frect-dst SDL-FRect.y SF!
+			sw s>f frect-dst SDL-FRect.w SF!
+			sh s>f frect-dst SDL-FRect.h SF!
 			display-renderer @ 0 SDL-SetRenderTarget throw
 			display-renderer @ 0 SDL-SetRenderClipRect throw
-			display-renderer @ blit-tex @ 0 rect-dst SDL-RenderTexture throw
+			display-renderer @ blit-tex @ 0 frect-dst SDL-RenderTexture throw
 			blit-tex @ SDL-DestroyTexture
 			blit-tmp-surf @ SDL-DestroySurface
 		else
