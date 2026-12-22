@@ -107,6 +107,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 		show_exception(ctx, err, "dodo/input.4th");
 		return SDL_APP_FAILURE;
 	}
+	err = sloth_include(ctx, "dodo/channels.4th");
+	if (err) {
+		show_exception(ctx, err, "dodo/channels.4th");
+		return SDL_APP_FAILURE;
+	}
 
 	if (argc == 1) {
 		err = sloth_include(ctx, "main.4th");
