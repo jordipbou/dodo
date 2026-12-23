@@ -1,8 +1,8 @@
 \ DODO channels and ports, layer 1 (shared ANS Forth).
 \ A port is an opaque cell: cell 0 points to the shared
 \ channel state; cell 1 is direction (0 send, 1 recv).
-\ No tasks yet: would-block operations call
-\ channel-wait, the single seam layer 2 will replace.
+\ No blocking wait yet: would-block call
+\ channel-wait, the seam threads will replace.
 
 require locals.4th
 

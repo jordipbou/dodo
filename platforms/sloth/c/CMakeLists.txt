@@ -40,7 +40,6 @@ target_include_directories(dodo_common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
 add_subdirectory(libs/sdl3)         # → sloth_sdl3_lib (sistema o vendido)
 add_subdirectory(libs/geninput)     # → sloth_geninput_lib
 add_subdirectory(libs/system)       # → sloth_system_lib
-add_subdirectory(libs/concurrency)  # → sloth_concurrency_lib
 
 # file(COPY ${sloth_SOURCE_DIR}/4th/ DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/4th)
 
@@ -51,7 +50,6 @@ target_link_libraries(dodo
 	sloth_sdl3_lib
 	sloth_geninput_lib
 	sloth_system_lib
-	sloth_concurrency_lib
 )
 target_compile_definitions(dodo PRIVATE
 	ROOT_PATH=""
@@ -99,12 +97,4 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
 	set_tests_properties(dodo_channels PROPERTIES
 		ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
 		PASS_REGULAR_EXPRESSION "DODO-CHANNELS-OK")
-
-	add_test(NAME dodo_concurrency
-		COMMAND $<TARGET_FILE:dodo>
-			${CMAKE_CURRENT_SOURCE_DIR}/../../../tests/concurrency.4th
-		WORKING_DIRECTORY $<TARGET_FILE_DIR:dodo>)
-	set_tests_properties(dodo_concurrency PROPERTIES
-		ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software"
-		PASS_REGULAR_EXPRESSION "DODO-CONCURRENCY-OK")
 endif()

@@ -11,7 +11,7 @@ DODO is built in two layers, a set of words that acts as the interface to the un
 * Video
 * MIDI
 * Input (keyboard, mouse, touch, game controllers)
-* Concurrency and communication (CSP, actors and reactive programming)
+* Concurrency (threads, processes and machines) and communication (channels, ports and reactive programming)
 * Database (SQLite)
 
 ## Target Forths
@@ -31,9 +31,8 @@ DODO is Forth-first at the model level: API words, state, maths and policy live 
   - `libs/sdl3/` — SDL3-backed video, rendering, audio and input (the native SDL3 word vocabulary).
   - `libs/geninput/` — input generation from code (keyboard)
   - `libs/system/` — host shell and directory access.
-  - `libs/concurrency/` — Sloth contexts (independent X instances).
-- `4th/dodo/` — cross-platform Forth layer (`graphics.4th`, `time.4th`, `input.4th`, `channels.4th`, `concurrency.4th`, `media.4th`, `sqlite.4th`, `examples/`, `channel_examples/`, `media_examples/`, `sdl3_examples/`).
-- `tests/` — Forth smoke tests (`graphics.4th`, `display.4th`, `input.4th`, `channels.4th`, `concurrency.4th`).
+- `4th/dodo/` — cross-platform Forth layer (`graphics.4th`, `time.4th`, `input.4th`, `channels.4th`, `media.4th`, `sqlite.4th`, `examples/`, `channel_examples/`, `media_examples/`, `sdl3_examples/`).
+- `tests/` — Forth smoke tests (`graphics.4th`, `display.4th`, `input.4th`, `channels.4th`).
 
 ### System (v1)
 
