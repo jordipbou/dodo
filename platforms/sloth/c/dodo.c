@@ -6,6 +6,7 @@
 #include <sloth_sdl3.h>
 #include <sloth_geninput.h>
 #include <sloth_system.h>
+#include <sloth_concurrency.h>
 
 #define SLOTH_APP_INIT			SLOTH_USER_AREA_BYTES
 #define SLOTH_APP_EVENT			SLOTH_APP_INIT+sCELL
@@ -92,6 +93,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 	sloth_bootstrap_SDL3(ctx);
 	sloth_bootstrap_geninput(ctx);
 	dodo_bootstrap_system(ctx);
+	dodo_bootstrap_concurrency(ctx);
 	err = sloth_include(ctx, "dodo/graphics.4th");
 	if (err) {
 		show_exception(ctx, err, "dodo/graphics.4th");
@@ -110,6 +112,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 	err = sloth_include(ctx, "dodo/channels.4th");
 	if (err) {
 		show_exception(ctx, err, "dodo/channels.4th");
+		return SDL_APP_FAILURE;
+	}
+	err = sloth_include(ctx, "dodo/concurrency.4th");
+	if (err) {
+		show_exception(ctx, err, "dodo/concurrency.4th");
 		return SDL_APP_FAILURE;
 	}
 
