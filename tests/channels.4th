@@ -17,7 +17,6 @@ variable bu variable bc
 variable inf variable outf
 variable ina variable outa
 variable inb2
-variable in0 variable out0
 
 \ Cells channel: close buffered, drain, send closed
 2 1 channel out1 ! in1 !
@@ -102,11 +101,6 @@ inb @ ina @ send
 outa @ recv inb2 !
 42 inb2 @ send
 outb @ recv 42 = check
-
-\ Capacity 0 reaches the would-block seam
-0 1 channel out0 ! in0 !
-5 in0 @ ' send catch err-would-block = check
-out0 @ ' recv catch err-would-block = check
 
 \ Invalid sizes and wrong port direction
 2 0 ' channel catch -24 = check
