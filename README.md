@@ -32,8 +32,8 @@ DODO is Forth-first at the model level: API words, state, maths and policy live 
   - `libs/geninput/` — input generation from code (keyboard)
   - `libs/system/` — host shell and directory access.
   - `libs/concurrency/` — OS threads with independent Forth VMs.
-- `4th/dodo/` — cross-platform Forth layer (`graphics.4th`, `time.4th`, `input.4th`, `channels.4th`, `concurrency.4th`, `tx.4th`, `operators.4th`, `media.4th`, `sqlite.4th`, `examples/`, `channel_examples/`, `thread_examples/`, `tx_examples/`, `media_examples/`, `sdl3_examples/`).
-- `tests/` — Forth smoke tests (`graphics.4th`, `display.4th`, `input.4th`, `channels.4th`, `concurrency.4th`, `tx.4th`, `operators.4th`).
+- `4th/dodo/` — cross-platform Forth layer (`graphics.4th`, `time.4th`, `input.4th`, `channels.4th`, `concurrency.4th`, `tx.4th`, `operators.4th`, `sources.4th`, `media.4th`, `sqlite.4th`, `examples/`, `channel_examples/`, `thread_examples/`, `tx_examples/`, `sources_examples/`, `media_examples/`, `sdl3_examples/`).
+- `tests/` — Forth smoke tests (`graphics.4th`, `display.4th`, `input.4th`, `channels.4th`, `concurrency.4th`, `tx.4th`, `operators.4th`, `sources.4th`).
 
 ### System (v1)
 

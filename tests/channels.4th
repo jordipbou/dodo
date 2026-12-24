@@ -124,6 +124,12 @@ outb @ recv 42 = check
 2 1 channel channel-free drop
 2 1 channel swap channel-free drop
 
+\ Closing the output port cancels the channel
+1 1 channel out1 ! in1 !
+0 out1 @ close
+out1 @ closed? check
+5 in1 @ ' send catch err-closed = check
+
 \ try-send, try-recv and bytes/float variants
 1 1 channel out1 ! in1 !
 out1 @ try-recv 0= check

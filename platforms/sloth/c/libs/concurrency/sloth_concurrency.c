@@ -130,7 +130,9 @@ static CELL dodo_thread_bootstrap(X* x) {
 	if (err) return err;
 	err = (CELL)sloth_include(x, "dodo/tx.4th");
 	if (err) return err;
-	return (CELL)sloth_include(x, "dodo/operators.4th");
+	err = (CELL)sloth_include(x, "dodo/operators.4th");
+	if (err) return err;
+	return (CELL)sloth_include(x, "dodo/sources.4th");
 }
 
 static void dodo_thread_cleanup(X* inner, CELL reason) {

@@ -72,6 +72,11 @@ variable ch-seq 0 ch-seq !
 : check-out ( p -- st )
 	dup port-dir 1 <> if err-wrong-port throw then
 	port-state ;
+: check-port ( p -- st )
+	dup port-dir dup 0<> swap 1 <> and if
+		err-wrong-port throw
+	then
+	port-state ;
 
 \ -- Allocation and state fields --
 : new-port ( st dir -- p )
@@ -531,8 +536,8 @@ variable ch-seq 0 ch-seq !
 		(CHANNEL-BROADCAST)
 	then ;
 
-: (close) ( reason in -- )
-	check-in (set-closed) ;
+: (close) ( reason port -- )
+	check-port (set-closed) ;
 
 : (close-output) ( out reason -- )
 	swap check-out (set-closed) ;
