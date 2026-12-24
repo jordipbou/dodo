@@ -119,6 +119,16 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 		show_exception(ctx, err, "dodo/concurrency.4th");
 		return SDL_APP_FAILURE;
 	}
+	err = sloth_include(ctx, "dodo/tx.4th");
+	if (err) {
+		show_exception(ctx, err, "dodo/tx.4th");
+		return SDL_APP_FAILURE;
+	}
+	err = sloth_include(ctx, "dodo/operators.4th");
+	if (err) {
+		show_exception(ctx, err, "dodo/operators.4th");
+		return SDL_APP_FAILURE;
+	}
 
 	if (argc == 1) {
 		err = sloth_include(ctx, "main.4th");

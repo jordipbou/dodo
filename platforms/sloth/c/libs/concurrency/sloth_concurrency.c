@@ -123,7 +123,11 @@ static CELL dodo_thread_bootstrap(X* x) {
 	dodo_bootstrap_concurrency(x);
 	err = (CELL)sloth_include(x, "dodo/channels.4th");
 	if (err) return err;
-	return (CELL)sloth_include(x, "dodo/concurrency.4th");
+	err = (CELL)sloth_include(x, "dodo/concurrency.4th");
+	if (err) return err;
+	err = (CELL)sloth_include(x, "dodo/tx.4th");
+	if (err) return err;
+	return (CELL)sloth_include(x, "dodo/operators.4th");
 }
 
 static void dodo_thread_cleanup(X* inner, CELL reason) {
