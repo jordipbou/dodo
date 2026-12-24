@@ -31,6 +31,9 @@ static SDL_TLSID dodo_tls;
 static dodo_port* dodo_ports;
 static size_t dodo_nports;
 static size_t dodo_ports_cap;
+static dodo_thread** dodo_threads;
+static size_t dodo_nthreads;
+static size_t dodo_threads_cap;
 
 static void dodo_ensure_sync(void) {
 	if (!dodo_lock) dodo_lock = SDL_CreateMutex();
@@ -39,6 +42,34 @@ static void dodo_ensure_sync(void) {
 
 static CELL dodo_self(void) {
 	return (CELL)(uCELL)SDL_GetTLS(&dodo_tls);
+}
+
+static long dodo_thread_find(CELL h) {
+	size_t i;
+	for (i = 0; i < dodo_nthreads; i++) {
+		if ((CELL)(uCELL)dodo_threads[i] == h) return (long)i;
+	}
+	return -1;
+}
+
+static int dodo_thread_add(dodo_thread* t) {
+	dodo_thread** p;
+	size_t cap;
+	if (dodo_nthreads == dodo_threads_cap) {
+		cap = dodo_threads_cap ? dodo_threads_cap * 2 : 8;
+		p = (dodo_thread**)realloc(dodo_threads,
+		                           cap * sizeof(dodo_thread*));
+		if (!p) return -1;
+		dodo_threads = p;
+		dodo_threads_cap = cap;
+	}
+	dodo_threads[dodo_nthreads++] = t;
+	return 0;
+}
+
+static void dodo_thread_remove_idx(size_t i) {
+	dodo_nthreads--;
+	dodo_threads[i] = dodo_threads[dodo_nthreads];
 }
 
 static long dodo_port_find(CELL h) {
@@ -145,6 +176,7 @@ static void dodo_thread_new_(X* x) {
 	dodo_thread* t;
 	CELL n, a, u, i;
 	CELL owner;
+	long idx;
 
 	if (!sloth__check_data_stack(x, 3, 1)) return;
 	u = sloth_pop(x);
@@ -172,6 +204,15 @@ static void dodo_thread_new_(X* x) {
 	owner = dodo_self();
 	SDL_LockMutex(dodo_lock);
 	dodo_transfer_args(t->args, n, owner, (CELL)(uCELL)t);
+	if (dodo_thread_add(t) != 0) {
+		dodo_transfer_args(t->args, n, (CELL)(uCELL)t,
+		                   owner);
+		SDL_UnlockMutex(dodo_lock);
+		free(t->source);
+		free(t->args);
+		free(t);
+		sloth_throw(x, -59);
+	}
 	SDL_UnlockMutex(dodo_lock);
 	t->thread = SDL_CreateThread(dodo_thread_worker,
 	                             "dodo-thread", t);
@@ -179,6 +220,8 @@ static void dodo_thread_new_(X* x) {
 		SDL_LockMutex(dodo_lock);
 		dodo_transfer_args(t->args, n, (CELL)(uCELL)t,
 		                   owner);
+		idx = dodo_thread_find((CELL)(uCELL)t);
+		if (idx >= 0) dodo_thread_remove_idx((size_t)idx);
 		SDL_UnlockMutex(dodo_lock);
 		free(t->source);
 		free(t->args);
@@ -192,17 +235,29 @@ static void dodo_thread_new_(X* x) {
 static void dodo_thread_join_(X* x) {
 	dodo_thread* t;
 	CELL handle, err;
+	long idx;
 
-	if (!sloth__check_data_stack(x, 1, 1)) return;
+	if (!sloth__check_data_stack(x, 1, 2)) return;
 	handle = sloth_pop(x);
-	if (!handle) sloth_throw(x, -24);
-	t = (dodo_thread*)(uCELL)handle;
+	dodo_ensure_sync();
+	SDL_LockMutex(dodo_lock);
+	idx = dodo_thread_find(handle);
+	if (idx < 0) {
+		SDL_UnlockMutex(dodo_lock);
+		sloth_push(x, 0);
+		sloth_push(x, -24);
+		return;
+	}
+	t = dodo_threads[idx];
+	dodo_thread_remove_idx((size_t)idx);
+	SDL_UnlockMutex(dodo_lock);
 	SDL_WaitThread(t->thread, 0);
 	err = t->err;
 	free(t->args);
 	free(t->source);
 	free(t);
 	sloth_push(x, err);
+	sloth_push(x, 0);
 }
 
 static void dodo_thread_self_(X* x) {
@@ -280,6 +335,18 @@ static void dodo_ports_adopt_(X* x) {
 	}
 }
 
+static void dodo_port_unregister_(X* x) {
+	CELL h;
+	long idx;
+	if (!sloth__check_data_stack(x, 1, 0)) return;
+	h = sloth_pop(x);
+	idx = dodo_port_find(h);
+	if (idx >= 0) {
+		dodo_nports--;
+		dodo_ports[idx] = dodo_ports[dodo_nports];
+	}
+}
+
 static void dodo_pop_owned_(X* x) {
 	CELL cur, h;
 	size_t i;
@@ -327,6 +394,8 @@ void dodo_bootstrap_concurrency(X* x) {
 	           sloth_primitive(x, &dodo_chan_next_stamp_));
 	sloth_code(x, "(PORT-REGISTER)",
 	           sloth_primitive(x, &dodo_port_register_));
+	sloth_code(x, "(PORT-UNREGISTER)",
+	           sloth_primitive(x, &dodo_port_unregister_));
 	sloth_code(x, "(PORTS-RELEASE)",
 	           sloth_primitive(x, &dodo_ports_release_));
 	sloth_code(x, "(PORTS-ADOPT)",

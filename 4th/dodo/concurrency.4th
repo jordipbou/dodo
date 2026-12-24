@@ -4,7 +4,7 @@
 	(THREAD-NEW) throw ;
 
 : join ( tid -- err )
-	(THREAD-JOIN) ;
+	(THREAD-JOIN) throw ;
 
 : close-owned ( reason -- )
 	>r (CHANNEL-LOCK)

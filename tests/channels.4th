@@ -102,6 +102,10 @@ outa @ recv inb2 !
 42 inb2 @ send
 outb @ recv 42 = check
 
+\ Freeing a channel from either end
+2 1 channel channel-free drop
+2 1 channel swap channel-free drop
+
 \ Invalid sizes and wrong port direction
 2 0 ' channel catch -24 = check
 2 0 ' channel-bytes catch -24 = check
