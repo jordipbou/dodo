@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ Example 02: a worker thread sends through a channel.
 \
 \ channel creates an input (send) port and an output

@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ Example 03: capacity 0 is a rendezvous.
 \
 \ With capacity 0 there is no buffer: send and recv

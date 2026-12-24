@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ Example 02: take, scan and partition stages.
 \
 \ take ( node n width -- node ) passes at most n msgs

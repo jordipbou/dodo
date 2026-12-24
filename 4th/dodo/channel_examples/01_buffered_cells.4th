@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ Example 01: buffered cells channel.
 \
 \ A channel is created with a capacity and a width in

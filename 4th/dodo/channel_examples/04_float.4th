@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ Example 04: float channel.
 \
 \ Floats live on the separate ANS float stack, so they

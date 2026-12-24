@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ Example 01: transducers over a sequence and channel.
 \
 \ Build a pipeline around a sink node. Stages wrap the

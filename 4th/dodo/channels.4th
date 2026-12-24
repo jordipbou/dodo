@@ -12,6 +12,8 @@ require locals.4th
 -258 constant err-duplicate-recv
 -259 constant err-wrong-port
 -260 constant err-would-block
+-24 constant err-invalid
+-59 constant err-alloc
 
 \ -- Host sync fallbacks (single-thread hosts) --
 [DEFINED] (CHANNEL-LOCK) [ELSE]
@@ -209,8 +211,8 @@ variable ch-seq 0 ch-seq !
 \ -- Channel creation --
 : (channel) ( capacity width -- in out )
 	0 {: cap width st :}
-	cap 0< if -24 throw then
-	width 0 <= if -24 throw then
+	cap 0< if err-invalid throw then
+	width 0 <= if err-invalid throw then
 	kind-cells cap width
 	cap cap-slots width * cells
 	new-state to st
@@ -223,8 +225,8 @@ variable ch-seq 0 ch-seq !
 
 : (channel-bytes) ( capacity max-bytes -- in out )
 	0 {: cap maxb st :}
-	cap 0< if -24 throw then
-	maxb 0 <= if -24 throw then
+	cap 0< if err-invalid throw then
+	maxb 0 <= if err-invalid throw then
 	kind-bytes cap maxb
 	cap cap-slots maxb *
 	new-state to st
@@ -388,7 +390,7 @@ variable ch-seq 0 ch-seq !
 	st ch-kind ch@ kind-bytes <> if
 		err-wrong-port throw
 	then
-	u 0< if -24 throw then
+	u 0< if err-invalid throw then
 	u st ch-width ch@ > if
 		err-bytes-too-large throw
 	then
@@ -438,7 +440,7 @@ variable ch-seq 0 ch-seq !
 	st ch-kind ch@ kind-bytes <> if
 		err-wrong-port throw
 	then
-	u 0< if -24 throw then
+	u 0< if err-invalid throw then
 	u st ch-width ch@ > if
 		err-bytes-too-large throw
 	then
@@ -572,7 +574,7 @@ variable ch-seq 0 ch-seq !
 	\ ( out1 ... outN n -- out1 ... outN i flag )
 	0 0 0 0 0 0 0
 	{: n f bs bi p st sm rd :}
-	n 1 < if -24 throw then
+	n 1 < if err-invalid throw then
 	n 0 do
 		i pick to p
 		p port-dir 1 <> if err-wrong-port throw then
@@ -669,7 +671,7 @@ variable ch-seq 0 ch-seq !
 
 : (channel-float) ( capacity -- in out )
 	0 {: cap st :}
-	cap 0< if -24 throw then
+	cap 0< if err-invalid throw then
 	kind-float cap 1 cap cap-slots floats
 	new-state to st
 	st 0 new-port dup st ch-in ch!

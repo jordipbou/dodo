@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ Example 02: select across channel kinds.
 \
 \ channel-bytes takes ( capacity max-bytes -- in out ):

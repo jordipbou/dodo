@@ -25,6 +25,15 @@ variable w-a variable w-n variable w-s
 variable w-o variable w-b variable w-w
 variable w-p variable w-l
 
+: (register-ports) ( a n -- )
+	{: a n :}
+	(CHANNEL-LOCK)
+	n 0 do a i cells + @ (PORT-REGISTER) loop
+	(CHANNEL-UNLOCK) ;
+
+: (register-port) ( p -- )
+	(CHANNEL-LOCK) (PORT-REGISTER) (CHANNEL-UNLOCK) ;
+
 : (out-shape) ( p -- kind w )
 	check-out dup ch-kind ch@ swap ch-width ch@ ;
 
@@ -191,8 +200,8 @@ variable w-p variable w-l
 \ -- Operators in the caller thread --
 : merge ( out1 ... outN n cap -- out )
 	0 0 0 0 0 {: n cap a k w oi oo :}
-	n 1 < if -24 throw then
-	cap 0< if -24 throw then
+	n 1 < if err-invalid throw then
+	cap 0< if err-invalid throw then
 	n cells allocate throw to a
 	n 0 do
 		a n 1- i - cells + !
@@ -206,6 +215,7 @@ variable w-p variable w-l
 		loop
 	then
 	cap w k (make-out) to oo to oi
+	oi (register-port)
 	oi
 	n 0 do a i cells + @ loop
 	n
@@ -225,8 +235,8 @@ variable w-p variable w-l
 
 : broadcast ( out n cap -- out1 ... outN )
 	0 0 0 0 {: s n cap ia oa k w :}
-	n 1 < if -24 throw then
-	cap 0< if -24 throw then
+	n 1 < if err-invalid throw then
+	cap 0< if err-invalid throw then
 	s (out-shape) to w to k
 	n cells allocate throw to ia
 	n cells allocate throw to oa
@@ -235,6 +245,7 @@ variable w-p variable w-l
 		oa i cells + !
 		ia i cells + !
 	loop
+	ia n (register-ports)
 	s
 	n 0 do ia i cells + @ loop
 	n
@@ -255,8 +266,8 @@ variable w-p variable w-l
 
 : share ( out n cap -- out1 ... outN )
 	0 0 0 0 {: s n cap ia oa k w :}
-	n 1 < if -24 throw then
-	cap 0< if -24 throw then
+	n 1 < if err-invalid throw then
+	cap 0< if err-invalid throw then
 	s (out-shape) to w to k
 	n cells allocate throw to ia
 	n cells allocate throw to oa
@@ -265,6 +276,7 @@ variable w-p variable w-l
 		oa i cells + !
 		ia i cells + !
 	loop
+	ia n (register-ports)
 	s
 	n 0 do ia i cells + @ loop
 	n

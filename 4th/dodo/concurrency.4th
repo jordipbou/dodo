@@ -12,6 +12,6 @@
 : close-owned ( reason -- )
 	>r (CHANNEL-LOCK)
 	begin (POP-OWNED) while
-		r@ (close-output)
+		r@ swap (close)
 	repeat drop
 	(CHANNEL-UNLOCK) r> drop ;

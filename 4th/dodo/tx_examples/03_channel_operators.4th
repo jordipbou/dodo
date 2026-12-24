@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ Example 03: merge, broadcast and share operators.
 \
 \ Operators work on cells channels. Each creates its

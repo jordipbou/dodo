@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ Example 01: finite timer and cancelling it.
 \
 \ timer ( interval-ms count capacity -- out ) starts a

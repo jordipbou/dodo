@@ -64,6 +64,10 @@ void defaultAppIterate(X* x) {
 }
 
 
+static void dodo_load_concurrency_(X* x) {
+	dodo_bootstrap_concurrency(x);
+}
+
 SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 	CELL err;
 	CELL init, event, iterate, quit;
@@ -93,7 +97,8 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 	sloth_bootstrap_SDL3(ctx);
 	sloth_bootstrap_geninput(ctx);
 	dodo_bootstrap_system(ctx);
-	dodo_bootstrap_concurrency(ctx);
+	sloth_code(ctx, "(LOAD-CONCURRENCY)",
+	           sloth_primitive(ctx, &dodo_load_concurrency_));
 	err = sloth_include(ctx, "dodo/graphics.4th");
 	if (err) {
 		show_exception(ctx, err, "dodo/graphics.4th");
@@ -107,31 +112,6 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 	err = sloth_include(ctx, "dodo/input.4th");
 	if (err) {
 		show_exception(ctx, err, "dodo/input.4th");
-		return SDL_APP_FAILURE;
-	}
-	err = sloth_include(ctx, "dodo/channels.4th");
-	if (err) {
-		show_exception(ctx, err, "dodo/channels.4th");
-		return SDL_APP_FAILURE;
-	}
-	err = sloth_include(ctx, "dodo/concurrency.4th");
-	if (err) {
-		show_exception(ctx, err, "dodo/concurrency.4th");
-		return SDL_APP_FAILURE;
-	}
-	err = sloth_include(ctx, "dodo/tx.4th");
-	if (err) {
-		show_exception(ctx, err, "dodo/tx.4th");
-		return SDL_APP_FAILURE;
-	}
-	err = sloth_include(ctx, "dodo/operators.4th");
-	if (err) {
-		show_exception(ctx, err, "dodo/operators.4th");
-		return SDL_APP_FAILURE;
-	}
-	err = sloth_include(ctx, "dodo/sources.4th");
-	if (err) {
-		show_exception(ctx, err, "dodo/sources.4th");
 		return SDL_APP_FAILURE;
 	}
 

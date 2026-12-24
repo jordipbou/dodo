@@ -1,7 +1,10 @@
+require dodo/messaging.4th
 \ DODO channel operators smoke test.
 
 variable failed 0 failed !
 : check ( flag -- ) 0= if 1 failed +! then ;
+: wait-closed ( out -- )
+	begin dup closed? until drop ;
 : finish ( -- )
 	." DODO-OPERATORS-"
 	failed @ 0= if ." OK" else ." FAILED" then
@@ -29,7 +32,7 @@ out1 @ out2 @ 2 2 merge out3 !
 out3 @ recv 10 = check
 out3 @ recv 20 = check
 out3 @ recv 30 = check
-begin out3 @ closed? until
+out3 @ wait-closed
 out3 @ reason 0= check
 
 \ broadcast copies each message to both outputs
@@ -42,8 +45,8 @@ out2 @ recv 10 = check
 out3 @ recv 10 = check
 out2 @ recv 20 = check
 out3 @ recv 20 = check
-begin out2 @ closed? until
-begin out3 @ closed? until
+out2 @ wait-closed
+out3 @ wait-closed
 
 \ share round-robins messages over the outputs
 3 1 channel out1 ! in1 !
@@ -53,8 +56,8 @@ begin out3 @ closed? until
 out1 @ 2 1 share out3 ! out2 !
 out2 @ recv 10 = check
 out3 @ recv 20 = check
-begin out2 @ closed? until
-begin out3 @ closed? until
+out2 @ wait-closed
+out3 @ wait-closed
 
 \ broadcasts bytes messages to two outputs
 2 4 channel-bytes outb ! inb !
@@ -74,8 +77,8 @@ bu @ c@ 99 = check
 out3 @ recv-bytes bc ! bu !
 bc @ 2 = check
 bu @ c@ 99 = check
-begin out2 @ closed? until
-begin out3 @ closed? until
+out2 @ wait-closed
+out3 @ wait-closed
 
 \ merge float channel into one output
 2 channel-float outf ! inf !
@@ -87,7 +90,7 @@ fo @ recv-float fgot f!
 fgot f@ 1.5e feq check
 fo @ recv-float fgot f!
 fgot f@ 2.5e feq check
-begin fo @ closed? until
+fo @ wait-closed
 
 \ share float channel round-robin
 2 channel-float outf ! inf !
@@ -99,7 +102,16 @@ out2 @ recv-float fgot f!
 fgot f@ 1.5e feq check
 out3 @ recv-float fgot f!
 fgot f@ 2.5e feq check
-begin out2 @ closed? until
-begin out3 @ closed? until
+out2 @ wait-closed
+out3 @ wait-closed
+
+\ worker error closes all output input ports
+2 1 channel out1 ! in1 !
+7 in1 @ send
+0 in1 @ close
+out1 @ 2 0 broadcast out3 ! out2 !
+0 out2 @ close
+out3 @ wait-closed
+out3 @ reason -256 = check
 
 finish

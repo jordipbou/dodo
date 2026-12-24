@@ -1,7 +1,10 @@
+require dodo/messaging.4th
 \ DODO timer source smoke test.
 
 variable failed 0 failed !
 : check ( flag -- ) 0= if 1 failed +! then ;
+: wait-closed ( out -- )
+	begin dup closed? until drop ;
 : finish ( -- )
 	." DODO-SOURCES-"
 	failed @ 0= if ." OK" else ." FAILED" then
@@ -12,7 +15,7 @@ variable out
 \ one-shot timer sends tick 1 and closes normally
 10 1 1 timer out !
 out @ recv 1 = check
-begin out @ closed? until
+out @ wait-closed
 out @ reason 0= check
 
 \ periodic timer sends 1,2,3 then closes
@@ -20,7 +23,7 @@ out @ reason 0= check
 out @ recv 1 = check
 out @ recv 2 = check
 out @ recv 3 = check
-begin out @ closed? until
+out @ wait-closed
 out @ reason 0= check
 
 \ closing the output cancels the timer

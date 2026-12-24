@@ -48,10 +48,11 @@
 
 : timer ( interval count capacity -- out )
 	0 0 {: iv n cap in out :}
-	iv 0 > 0= if -24 throw then
-	n 0 > 0= if -24 throw then
-	cap 0< if -24 throw then
+	iv 0 > 0= if err-invalid throw then
+	n 0 > 0= if err-invalid throw then
+	cap 0< if err-invalid throw then
 	cap 1 channel to out to in
+	(CHANNEL-LOCK) in (PORT-REGISTER) (CHANNEL-UNLOCK)
 	in iv n
 	3
 	s" timer-worker" thread detach

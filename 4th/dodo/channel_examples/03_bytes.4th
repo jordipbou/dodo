@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ Example 03: bytes channel, borrowed receive.
 \
 \ send-bytes copies caller bytes into the channel.

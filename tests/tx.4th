@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ DODO transducers smoke test.
 
 variable failed 0 failed !

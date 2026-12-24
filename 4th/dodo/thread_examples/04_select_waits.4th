@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ Example 04: select blocks until a port is ready.
 \
 \ select takes output ports and a count:

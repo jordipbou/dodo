@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ Example 05: a thread owns and closes output ports.
 \
 \ A thread owns output ports created in it and output

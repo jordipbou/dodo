@@ -1,7 +1,10 @@
+require dodo/messaging.4th
 \ DODO threads smoke test.
 
 variable failed 0 failed !
 : check ( flag -- ) 0= if 1 failed +! then ;
+: wait-closed ( out -- )
+	begin dup closed? until drop ;
 : finish ( -- )
 	." DODO-CONCURRENCY-"
 	failed @ 0= if ." OK" else ." FAILED" then
@@ -173,5 +176,12 @@ s" 10 ms" thread tid !
 tid @ detach
 tid @ ' join catch -24 = check
 30 ms
+
+\ repeated thread create/join/free
+: stress-threads ( -- )
+	5 0 do
+		0 s" 1 1 + 2 = invert throw" thread join 0= check
+	loop ;
+stress-threads
 
 finish

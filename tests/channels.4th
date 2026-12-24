@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ DODO channels smoke test (layer 1).
 
 variable failed 0 failed !
@@ -8,6 +9,8 @@ variable failed 0 failed !
 	cr
 ;
 : noev ( i flag -- ) 0= check 0= check ;
+: wait-closed ( out -- )
+	begin dup closed? until drop ;
 : found0 ( i flag -- ) check 0= check ;
 
 variable in1 variable out1
@@ -162,5 +165,16 @@ tid @ join 0= check
 2 0 ' channel catch -24 = check
 2 0 ' channel-bytes catch -24 = check
 0 outb @ ' send catch err-wrong-port = check
+
+\ repeated create/send/recv/close/free
+: stress-channels ( -- )
+	50 0 do
+		2 1 channel out1 ! in1 !
+		42 in1 @ send
+		out1 @ recv 42 = check
+		0 in1 @ close
+		out1 @ channel-free
+	loop ;
+stress-channels
 
 finish

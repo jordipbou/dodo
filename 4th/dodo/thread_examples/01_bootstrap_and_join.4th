@@ -1,3 +1,4 @@
+require dodo/messaging.4th
 \ Example 01: a thread with copied arguments.
 \
 \ thread ( i*x n c-addr u -- tid ) creates an OS

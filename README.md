@@ -33,6 +33,7 @@ DODO is Forth-first at the model level: API words, state, maths and policy live 
   - `libs/system/` — host shell and directory access.
   - `libs/concurrency/` — OS threads with independent Forth VMs.
 - `4th/dodo/` — cross-platform Forth layer (`graphics.4th`, `time.4th`, `input.4th`, `channels.4th`, `concurrency.4th`, `tx.4th`, `operators.4th`, `sources.4th`, `media.4th`, `sqlite.4th`, `examples/`, `channel_examples/`, `thread_examples/`, `tx_examples/`, `sources_examples/`, `media_examples/`, `sdl3_examples/`).
+- Concurrency/messaging is opt-in: programs that need threads, channels, transducers, operators or timers load it with `require dodo/messaging.4th`. Without that line none of those words or flock of threads is loaded; only the C concurrency library and its loader primitive remain in the host binary.
 - `tests/` — Forth smoke tests (`graphics.4th`, `display.4th`, `input.4th`, `channels.4th`, `concurrency.4th`, `tx.4th`, `operators.4th`, `sources.4th`).
 
 ### System (v1)
