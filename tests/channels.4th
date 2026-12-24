@@ -7,6 +7,8 @@ variable failed 0 failed !
 	failed @ 0= if ." OK" else ." FAILED" then
 	cr
 ;
+: noev ( i flag -- ) 0= check 0= check ;
+: found0 ( i flag -- ) check 0= check ;
 
 variable in1 variable out1
 variable in2 variable out2
@@ -17,6 +19,20 @@ variable bu variable bc
 variable inf variable outf
 variable ina variable outa
 variable inb2
+variable tid
+
+: got= ( x flag expected -- )
+	>r 0= if -1 throw then r> = check ;
+: got-byte ( caddr u flag -- )
+	0= if -1 throw then
+	dup 2 = check
+	swap c@ 97 = check
+	drop ;
+[DEFINED] try-recv-float [IF]
+: fcheck ( flag -- ) ( F: r -- )
+	0= if -1 throw then
+	1.5e f- fabs 0.0001e f< check ;
+[THEN]
 
 \ Cells channel: close buffered, drain, send closed
 2 1 channel out1 ! in1 !
@@ -51,7 +67,7 @@ s" abcd" inb @ send-bytes
 s" xy" inb @ send-bytes
 outb @ recv-bytes bc ! bu !
 bc @ 4 = check
-bu @ c@ char a = check
+bu @ c@ 97 = check
 bu @ 3 + c@ char d = check
 outb @ recv-bytes bc ! bu !
 bc @ 2 = check
@@ -92,6 +108,8 @@ outb @ reason 0 = check
 1.5e inf @ send-float
 outf @ recv-float
 1.5e f- fabs 0.0001e f< check
+1.5e inf @ try-send-float check
+outf @ try-recv-float fcheck
 [THEN]
 
 \ Port handle travels in a cells message
@@ -105,6 +123,34 @@ outb @ recv 42 = check
 \ Freeing a channel from either end
 2 1 channel channel-free drop
 2 1 channel swap channel-free drop
+
+\ try-send, try-recv and bytes/float variants
+1 1 channel out1 ! in1 !
+out1 @ try-recv 0= check
+10 in1 @ try-send check
+20 in1 @ try-send 0= check
+out1 @ try-recv 10 got=
+try-send check
+out1 @ try-recv 20 got=
+0 in1 @ close
+out1 @ try-recv 0= check
+
+2 4 channel-bytes outb ! inb !
+s" ab" inb @ try-send-bytes check
+outb @ try-recv-bytes got-byte
+
+\ poll and select-timeout
+1 1 channel out1 ! in1 !
+out1 @ 1 poll noev
+0 in1 @ close
+out1 @ 1 poll found0
+out1 @ 1 10 select-timeout found0
+1 1 channel out1 ! in1 !
+in1 @ 1
+s" : t {: q :} 20 ms 7 q send ; t" thread tid !
+out1 @ 1 200 select-timeout found0
+out1 @ recv 7 = check
+tid @ join 0= check
 
 \ Invalid sizes and wrong port direction
 2 0 ' channel catch -24 = check

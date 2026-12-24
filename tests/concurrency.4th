@@ -167,4 +167,11 @@ tid2 @ join 0= check
 0 s\" 0 s\" -5 throw\" thread join throw"
 thread join -5 = check
 
+\ detach forbids join and lets worker clean up
+0
+s" 10 ms" thread tid !
+tid @ detach
+tid @ ' join catch -24 = check
+30 ms
+
 finish

@@ -1,35 +1,48 @@
 \ DODO channel operators: merge, broadcast and share.
 \
-\ Each operator creates channel(s) same width as its
-\ cells input, spawns a worker thread and returns
-\ port(s). Output capacity is 1; blocking sends give
-\ backpressure.
+\ Each operator creates output channel(s) same kind and
+\ width as its input, spawns a worker thread and
+\ returns output port(s); capacity is an argument.
+\ Blocking worker sends give backpressure.
 \
-\ merge ( out1 ... outN n -- out )
-\   Receives from N same-width output ports (select)
-\   and sends each message to out; closes out when all
-\   inputs close.
+\ merge ( out1 ... outN n cap -- out )
+\ broadcast ( out n cap -- out1 ... outN )
+\ share ( out n cap -- out1 ... outN )
 \
-\ broadcast ( out n -- out1 ... outN )
-\   Copies each message to N outputs; sender blocks on
-\   each output, so the slowest subscriber wins.
+\ merge reads all inputs with select (oldest ready),
+\ sends to one output and closes it when all close.
+\ broadcast copies every message to every output; share
+\ round-robins. Covers cells, bytes and float channels
+\ (no mixed kinds).
 \
-\ share ( out n -- out1 ... outN )
-\   Sends each message to one output, round-robin.
-\
-\ Workers are fixed words loaded in every thread; no
-\ user xt crosses threads. Input ports and the moved
-\ source output port are copied start arguments.
-\
+\ Workers are fixed words in every thread; no user xt
+\ crosses threads. Input ports and the moved source
+\ output port are copied start arguments; workers are
+\ detached.
+
 \ Per-thread worker scratch (one worker per thread).
 variable w-a variable w-n variable w-s
 variable w-o variable w-b variable w-w
+variable w-p variable w-l
 
-: cell-out-width ( p -- w )
-	check-out dup ch-kind ch@ kind-cells <> if
-		err-wrong-port throw
-	then
-	ch-width ch@ ;
+: (out-shape) ( p -- kind w )
+	check-out dup ch-kind ch@ swap ch-width ch@ ;
+
+: (make-out) ( cap w kind -- in out )
+	{: c w k :}
+	k kind-cells = if
+		c w channel
+	else
+		k kind-bytes = if
+			c w channel-bytes
+		else
+			k kind-float = if
+				c channel-float
+			else
+				-259 throw
+			then
+		then
+	then ;
 
 \ -- Worker scratch: pop n ports into array --
 : (worker-ins) ( in1..inN n -- )
@@ -39,9 +52,9 @@ variable w-o variable w-b variable w-w
 		w-a @ w-n @ 1- i - cells + !
 	loop ;
 
-\ -- merge worker --
-: merge-loop ( a n o -- )
-	0 0 0 {: a n o m j p :}
+\ -- merge worker (generic rx/sx xt pairs) --
+: merge-loop ( a n o rx sx -- )
+	0 0 0 {: a n o rx sx m j p :}
 	n to m
 	begin
 		m 0>
@@ -53,18 +66,28 @@ variable w-o variable w-b variable w-w
 			a m 1- cells + @ a j cells + !
 			m 1- to m
 		else
-			p recv o send
+			p rx execute
+			o sx execute
 		then
 	repeat
 	0 o close
 	a free throw ;
 
 : merge-worker ( o1 out1..outN n -- )
-	(worker-ins)
-	w-o !
-	w-a @ w-n @ w-o @ merge-loop ;
+	(worker-ins) w-o !
+	w-a @ w-n @ w-o @ ['] recv ['] send merge-loop ;
 
-\ -- broadcast worker --
+: merge-bytes-worker ( o1 out1..outN n -- )
+	(worker-ins) w-o !
+	w-a @ w-n @ w-o @
+	['] recv-bytes ['] send-bytes merge-loop ;
+
+: merge-float-worker ( o1 out1..outN n -- )
+	(worker-ins) w-o !
+	w-a @ w-n @ w-o @
+	['] recv-float ['] send-float merge-loop ;
+
+\ -- broadcast workers --
 : broadcast-loop ( a n src buf w -- )
 	{: a n src buf w :}
 	begin
@@ -86,23 +109,65 @@ variable w-o variable w-b variable w-w
 	a free throw ;
 
 : broadcast-worker ( o1 out1..outN n -- )
-	(worker-ins)
-	w-s !
-	w-s @ cell-out-width w-w !
+	(worker-ins) w-s !
+	w-s @ (out-shape) swap drop w-w !
 	w-w @ cells allocate throw w-b !
 	w-a @ w-n @ w-s @ w-b @ w-w @ broadcast-loop ;
 
-\ -- share worker --
-: share-loop ( a n src -- )
-	0 {: a n src k :}
+: broadcast-bytes-loop ( a n src -- )
+	{: a n src :}
 	begin
 		src 1 select drop
 		src closed? if
 			n 0 do a i cells + @ 0 swap close loop
 			-1
 		else
-			src recv
-			a k cells + @ send
+			src recv-bytes w-l ! w-p !
+			n 0 do
+				w-p @ w-l @ a i cells + @ send-bytes
+			loop
+			0
+		then
+	until
+	a free throw ;
+
+: broadcast-bytes-worker ( o1 out1..outN n -- )
+	(worker-ins) w-s !
+	w-a @ w-n @ w-s @ broadcast-bytes-loop ;
+
+: broadcast-float-loop ( a n src -- )
+	{: a n src :}
+	begin
+		src 1 select drop
+		src closed? if
+			n 0 do a i cells + @ 0 swap close loop
+			-1
+		else
+			src recv-float
+			n 0 do
+				i n 1- < if fdup then
+				a i cells + @ send-float
+			loop
+			0
+		then
+	until
+	a free throw ;
+
+: broadcast-float-worker ( o1 out1..outN n -- )
+	(worker-ins) w-s !
+	w-a @ w-n @ w-s @ broadcast-float-loop ;
+
+\ -- share workers --
+: share-loop ( a n src rx sx -- )
+	0 {: a n src rx sx k :}
+	begin
+		src 1 select drop
+		src closed? if
+			n 0 do a i cells + @ 0 swap close loop
+			-1
+		else
+			src rx execute
+			a k cells + @ sx execute
 			k 1+ n mod to k
 			0
 		then
@@ -110,41 +175,63 @@ variable w-o variable w-b variable w-w
 	a free throw ;
 
 : share-worker ( o1 out1..outN n -- )
-	(worker-ins)
-	w-s !
-	w-a @ w-n @ w-s @ share-loop ;
+	(worker-ins) w-s !
+	w-a @ w-n @ w-s @ ['] recv ['] send share-loop ;
+
+: share-bytes-worker ( o1 out1..outN n -- )
+	(worker-ins) w-s !
+	w-a @ w-n @ w-s @
+	['] recv-bytes ['] send-bytes share-loop ;
+
+: share-float-worker ( o1 out1..outN n -- )
+	(worker-ins) w-s !
+	w-a @ w-n @ w-s @
+	['] recv-float ['] send-float share-loop ;
 
 \ -- Operators in the caller thread --
-: merge ( out1 ... outN n -- out )
-	0 0 0 0 {: n a w oi oo :}
+: merge ( out1 ... outN n cap -- out )
+	0 0 0 0 0 {: n cap a k w oi oo :}
 	n 1 < if -24 throw then
+	cap 0< if -24 throw then
 	n cells allocate throw to a
 	n 0 do
 		a n 1- i - cells + !
 	loop
-	a @ cell-out-width to w
-	n 1 do
-		a i cells + @ cell-out-width w <> if
-			-259 throw
-		then
-	loop
-	1 w channel to oo to oi
+	a @ (out-shape) to w to k
+	n 1 > if
+		n 1 do
+			a i cells + @ (out-shape)
+			w <> if drop -259 throw then
+			k <> if -259 throw then
+		loop
+	then
+	cap w k (make-out) to oo to oi
 	oi
 	n 0 do a i cells + @ loop
 	n
 	n 2 +
-	s" merge-worker" thread drop
+	k kind-cells = if
+		s" merge-worker"
+	else
+		k kind-bytes = if
+			s" merge-bytes-worker"
+		else
+			s" merge-float-worker"
+		then
+	then
+	thread detach
 	a free throw
 	oo ;
 
-: broadcast ( out n -- out1 ... outN )
-	0 0 0 {: s n ia oa w :}
+: broadcast ( out n cap -- out1 ... outN )
+	0 0 0 0 {: s n cap ia oa k w :}
 	n 1 < if -24 throw then
-	s cell-out-width to w
+	cap 0< if -24 throw then
+	s (out-shape) to w to k
 	n cells allocate throw to ia
 	n cells allocate throw to oa
 	n 0 do
-		1 w channel
+		cap w k (make-out)
 		oa i cells + !
 		ia i cells + !
 	loop
@@ -152,19 +239,29 @@ variable w-o variable w-b variable w-w
 	n 0 do ia i cells + @ loop
 	n
 	n 2 +
-	s" broadcast-worker" thread drop
+	k kind-cells = if
+		s" broadcast-worker"
+	else
+		k kind-bytes = if
+			s" broadcast-bytes-worker"
+		else
+			s" broadcast-float-worker"
+		then
+	then
+	thread detach
 	ia free throw
 	n 0 do oa i cells + @ loop
 	oa free throw ;
 
-: share ( out n -- out1 ... outN )
-	0 0 0 {: s n ia oa w :}
+: share ( out n cap -- out1 ... outN )
+	0 0 0 0 {: s n cap ia oa k w :}
 	n 1 < if -24 throw then
-	s cell-out-width to w
+	cap 0< if -24 throw then
+	s (out-shape) to w to k
 	n cells allocate throw to ia
 	n cells allocate throw to oa
 	n 0 do
-		1 w channel
+		cap w k (make-out)
 		oa i cells + !
 		ia i cells + !
 	loop
@@ -172,7 +269,16 @@ variable w-o variable w-b variable w-w
 	n 0 do ia i cells + @ loop
 	n
 	n 2 +
-	s" share-worker" thread drop
+	k kind-cells = if
+		s" share-worker"
+	else
+		k kind-bytes = if
+			s" share-bytes-worker"
+		else
+			s" share-float-worker"
+		then
+	then
+	thread detach
 	ia free throw
 	n 0 do oa i cells + @ loop
 	oa free throw ;

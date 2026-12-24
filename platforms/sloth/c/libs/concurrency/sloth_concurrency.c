@@ -9,6 +9,7 @@
 
 #include <SDL3/SDL_thread.h>
 #include <SDL3/SDL_mutex.h>
+#include <SDL3/SDL_timer.h>
 
 typedef struct dodo_thread {
 	SDL_Thread* thread;
@@ -17,6 +18,8 @@ typedef struct dodo_thread {
 	CELL* args;
 	CELL argc;
 	CELL err;
+	CELL detached;
+	CELL done;
 } dodo_thread;
 
 typedef struct dodo_port {
@@ -173,6 +176,17 @@ static int SDLCALL dodo_thread_worker(void* data) {
 	}
 	sloth_free(inner);
 	SDL_SetTLS(&dodo_tls, 0, 0);
+	dodo_ensure_sync();
+	SDL_LockMutex(dodo_lock);
+	if (t->detached) {
+		free(t->args);
+		free(t->source);
+		SDL_UnlockMutex(dodo_lock);
+		free(t);
+	} else {
+		t->done = 1;
+		SDL_UnlockMutex(dodo_lock);
+	}
 	return 0;
 }
 
@@ -264,6 +278,34 @@ static void dodo_thread_join_(X* x) {
 	sloth_push(x, 0);
 }
 
+static void dodo_thread_detach_(X* x) {
+	CELL handle, done;
+	dodo_thread* t;
+	long idx;
+
+	if (!sloth__check_data_stack(x, 1, 1)) return;
+	handle = sloth_pop(x);
+	dodo_ensure_sync();
+	SDL_LockMutex(dodo_lock);
+	idx = dodo_thread_find(handle);
+	if (idx < 0) {
+		SDL_UnlockMutex(dodo_lock);
+		sloth_push(x, -24);
+		return;
+	}
+	t = dodo_threads[idx];
+	dodo_thread_remove_idx((size_t)idx);
+	done = t->done;
+	if (!done) t->detached = 1;
+	SDL_UnlockMutex(dodo_lock);
+	if (done) {
+		free(t->args);
+		free(t->source);
+		free(t);
+	}
+	sloth_push(x, 0);
+}
+
 static void dodo_thread_self_(X* x) {
 	if (!sloth__check_data_stack(x, 0, 1)) return;
 	sloth_push(x, dodo_self());
@@ -296,6 +338,25 @@ static void dodo_chan_next_stamp_(X* x) {
 	if (!sloth__check_data_stack(x, 0, 1)) return;
 	dodo_seq++;
 	sloth_push(x, dodo_seq);
+}
+
+static void dodo_chan_now_(X* x) {
+	if (!sloth__check_data_stack(x, 0, 1)) return;
+	sloth_push(x, (CELL)(uCELL)SDL_GetTicks());
+}
+
+static void dodo_chan_wait_timeout_(X* x) {
+	CELL ms;
+	Sint32 t;
+	bool ok;
+	if (!sloth__check_data_stack(x, 1, 1)) return;
+	ms = sloth_pop(x);
+	t = ms < 0 ? 0 : (Sint32)ms;
+	ok = false;
+	if (dodo_cond && dodo_lock) {
+		ok = SDL_WaitConditionTimeout(dodo_cond, dodo_lock, t);
+	}
+	sloth_push(x, ok ? -1 : 0);
 }
 
 static void dodo_port_register_(X* x) {
@@ -384,6 +445,8 @@ void dodo_bootstrap_concurrency(X* x) {
 	           sloth_primitive(x, &dodo_thread_new_));
 	sloth_code(x, "(THREAD-JOIN)",
 	           sloth_primitive(x, &dodo_thread_join_));
+	sloth_code(x, "(THREAD-DETACH)",
+	           sloth_primitive(x, &dodo_thread_detach_));
 	sloth_code(x, "(THREAD-SELF)",
 	           sloth_primitive(x, &dodo_thread_self_));
 	sloth_code(x, "(CHANNEL-LOCK)",
@@ -396,6 +459,10 @@ void dodo_bootstrap_concurrency(X* x) {
 	           sloth_primitive(x, &dodo_chan_broadcast_));
 	sloth_code(x, "(CHANNEL-NEXT-STAMP)",
 	           sloth_primitive(x, &dodo_chan_next_stamp_));
+	sloth_code(x, "(CHANNEL-NOW)",
+	           sloth_primitive(x, &dodo_chan_now_));
+	sloth_code(x, "(CHANNEL-WAIT-TIMEOUT)",
+	           sloth_primitive(x, &dodo_chan_wait_timeout_));
 	sloth_code(x, "(PORT-REGISTER)",
 	           sloth_primitive(x, &dodo_port_register_));
 	sloth_code(x, "(PORT-UNREGISTER)",

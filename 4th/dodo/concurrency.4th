@@ -6,6 +6,9 @@
 : join ( tid -- err )
 	(THREAD-JOIN) throw ;
 
+: detach ( tid -- )
+	(THREAD-DETACH) throw ;
+
 : close-owned ( reason -- )
 	>r (CHANNEL-LOCK)
 	begin (POP-OWNED) while

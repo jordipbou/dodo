@@ -26,6 +26,11 @@ variable ch-seq 0 ch-seq !
 	ch-seq @ 1+ dup ch-seq ! ;
 [THEN]
 
+[DEFINED] (CHANNEL-WAIT-TIMEOUT) [ELSE]
+: (CHANNEL-NOW) 0 ;
+: (CHANNEL-WAIT-TIMEOUT) drop 0 ;
+[THEN]
+
 [DEFINED] (PORT-REGISTER) [ELSE]
 : (PORT-REGISTER) drop ;
 : (PORT-UNREGISTER) drop ;
@@ -54,6 +59,7 @@ variable ch-seq 0 ch-seq !
 12 constant ch-close-stamp
 13 constant ch-in
 14 constant ch-out
+15 constant ch-held
 
 : ch@ ( st idx -- x ) cells + @ ;
 : ch! ( x st idx -- ) cells + ! ;
@@ -80,7 +86,7 @@ variable ch-seq 0 ch-seq !
 
 : new-state ( kind cap width bufsize -- st )
 	0 {: kind cap width bufsize st :}
-	15 cells allocate throw to st
+	16 cells allocate throw to st
 	0 st ch-head ch!
 	0 st ch-tail ch!
 	0 st ch-count ch!
@@ -88,6 +94,7 @@ variable ch-seq 0 ch-seq !
 	0 st ch-reason ch!
 	0 st ch-recv-active ch!
 	0 st ch-close-stamp ch!
+	0 st ch-held ch!
 	kind st ch-kind ch!
 	cap st ch-cap ch!
 	width st ch-width ch!
@@ -284,6 +291,31 @@ variable ch-seq 0 ch-seq !
 : send ( x1..xn in -- )
 	['] (send) locked ;
 
+: (try-send) ( x1..xn in -- in 0 | -1 )
+	0 {: in st :}
+	in check-in to st
+	st ch-kind ch@ kind-cells <> if
+		err-wrong-port throw
+	then
+	st ch-closed ch@ if err-closed throw then
+	st ch-cap ch@ 0> if
+		st ch-count ch@ st ch-cap ch@ < if
+			st ch-width ch@ (PORTS-RELEASE)
+			st cells-tail st ch-width ch@ store-to
+			st st ch-tail ch@ put-stamp
+			st bump-tail st bump-count
+			(CHANNEL-BROADCAST)
+			-1
+		else
+			in 0
+		then
+	else
+		in 0
+	then ;
+
+: try-send ( x1..xn in -- in 0 | -1 )
+	['] (try-send) locked ;
+
 : (recv) ( out -- x1..xn )
 	0 {: out st :}
 	out check-out to st
@@ -317,7 +349,34 @@ variable ch-seq 0 ch-seq !
 : recv ( out -- x1..xn )
 	['] (recv) locked ;
 
+: (try-recv) ( out -- x1..xn flag )
+	0 {: out st :}
+	out check-out to st
+	st ch-kind ch@ kind-cells <> if
+		err-wrong-port throw
+	then
+	st ch-recv-active ch@ if
+		err-duplicate-recv throw
+	then
+	st ch-count ch@ 0> if
+		1 st ch-recv-active ch!
+		st cells-head st ch-width ch@ load-from
+		st ch-width ch@ (PORTS-ADOPT)
+		0 st ch-recv-active ch!
+		st bump-head st dec-count
+		(CHANNEL-BROADCAST)
+		-1
+	else
+		0
+	then ;
+
+: try-recv ( out -- x1..xn flag )
+	['] (try-recv) locked ;
+
 \ -- Bytes channel --
+: bytes-occupied ( st -- n )
+	dup ch-count ch@ swap ch-held ch@ + ;
+
 : (send-bytes) ( c-addr u in -- )
 	0 {: caddr u in st :}
 	in check-in to st
@@ -331,7 +390,7 @@ variable ch-seq 0 ch-seq !
 	st ch-cap ch@ 0= if
 		begin
 			st ch-closed ch@ if err-closed throw then
-			st ch-count ch@ 0= if
+			st ch-count ch@ 0= st ch-held ch@ 0= and if
 				st bytes-tail
 				caddr swap u move
 				st st ch-tail ch@ u put-len
@@ -349,7 +408,7 @@ variable ch-seq 0 ch-seq !
 	else
 		begin
 			st ch-closed ch@ if err-closed throw then
-			st ch-count ch@ st ch-cap ch@ >= if
+			st bytes-occupied st ch-cap ch@ >= if
 				st channel-wait
 				0
 			else
@@ -368,6 +427,35 @@ variable ch-seq 0 ch-seq !
 : send-bytes ( c-addr u in -- )
 	['] (send-bytes) locked ;
 
+: (try-send-bytes) ( c-addr u in -- in 0 | -1 )
+	0 {: caddr u in st :}
+	in check-in to st
+	st ch-kind ch@ kind-bytes <> if
+		err-wrong-port throw
+	then
+	u 0< if -24 throw then
+	u st ch-width ch@ > if
+		err-bytes-too-large throw
+	then
+	st ch-closed ch@ if err-closed throw then
+	st ch-cap ch@ 0> if
+		st bytes-occupied st ch-cap ch@ < if
+			st bytes-tail caddr swap u move
+			st st ch-tail ch@ u put-len
+			st st ch-tail ch@ put-stamp
+			st bump-tail st bump-count
+			(CHANNEL-BROADCAST)
+			-1
+		else
+			caddr u in 0
+		then
+	else
+		caddr u in 0
+	then ;
+
+: try-send-bytes ( c-addr u in -- in 0 | -1 )
+	['] (try-send-bytes) locked ;
+
 : (recv-bytes) ( out -- c-addr u )
 	0 {: out st :}
 	out check-out to st
@@ -378,6 +466,10 @@ variable ch-seq 0 ch-seq !
 		err-duplicate-recv throw
 	then
 	1 st ch-recv-active ch!
+	st ch-held ch@ if
+		0 st ch-held ch!
+		(CHANNEL-BROADCAST)
+	then
 	begin
 		st ch-count ch@ 0= if
 			st ch-closed ch@ if
@@ -388,9 +480,9 @@ variable ch-seq 0 ch-seq !
 			0
 		else
 			st bytes-head st head-len
+			1 st ch-held ch!
 			0 st ch-recv-active ch!
-			st bump-head
-			st dec-count
+			st bump-head st dec-count
 			(CHANNEL-BROADCAST)
 			-1
 		then
@@ -398,6 +490,36 @@ variable ch-seq 0 ch-seq !
 
 : recv-bytes ( out -- c-addr u )
 	['] (recv-bytes) locked ;
+
+
+
+: (try-recv-bytes) ( out -- c-addr u flag )
+	0 {: out st :}
+	out check-out to st
+	st ch-kind ch@ kind-bytes <> if
+		err-wrong-port throw
+	then
+	st ch-recv-active ch@ if
+		err-duplicate-recv throw
+	then
+	st ch-held ch@ if
+		0 st ch-held ch!
+		(CHANNEL-BROADCAST)
+	then
+	st ch-count ch@ 0> if
+		1 st ch-recv-active ch!
+		st bytes-head st head-len
+		1 st ch-held ch!
+		0 st ch-recv-active ch!
+		st bump-head st dec-count
+		(CHANNEL-BROADCAST)
+		-1
+	else
+		0
+	then ;
+
+: try-recv-bytes ( out -- c-addr u flag )
+	['] (try-recv-bytes) locked ;
 
 \ -- Close, status and select --
 : (set-closed) ( reason st -- )
@@ -441,51 +563,90 @@ variable ch-seq 0 ch-seq !
 	port-state ch-reason ch@ ;
 
 \ Short local names keep transient size small.
-: (select) ( out1 ... outN n -- i )
-	0 0 0 0 0 0 0 0
-	{: n f bs bi p st sm ix rd :}
+: (select-scan)
+	\ ( out1 ... outN n -- out1 ... outN i flag )
+	0 0 0 0 0 0 0
+	{: n f bs bi p st sm rd :}
 	n 1 < if -24 throw then
-	begin
-		0 to f
-		n 0 do
-			i pick to p
-			p port-dir 1 <> if err-wrong-port throw then
-			p port-state to st
-			0 to rd
-			st ch-count ch@ 0> if
-				st head-stamp to sm
+	n 0 do
+		i pick to p
+		p port-dir 1 <> if err-wrong-port throw then
+		p port-state to st
+		0 to rd
+		st ch-count ch@ 0> if
+			st head-stamp to sm
+			-1 to rd
+		else
+			st ch-closed ch@ if
+				st ch-close-stamp ch@ to sm
 				-1 to rd
-			else
-				st ch-closed ch@ if
-					st ch-close-stamp ch@ to sm
-					-1 to rd
-				then
 			then
-			rd if
-				f 0= if
-					-1 to f
+		then
+		rd if
+			f 0= if
+				-1 to f
+				sm to bs
+				n 1- i - to bi
+			else
+				sm bs < if
 					sm to bs
 					n 1- i - to bi
-				else
-					sm bs < if
-						sm to bs
-						n 1- i - to bi
-					then
 				then
 			then
-		loop
-		f if
+		then
+	loop
+	f if
+		bi -1
+	else
+		0 0
+	then ;
+
+: (select) ( out1 ... outN n -- i )
+	{: n :}
+	begin
+		n (select-scan)
+		if
+			>r
 			n 0 do drop loop
+			r>
 			-1
 		else
+			drop
 			0 channel-wait
 			0
 		then
-	until
-	bi ;
+	until ;
 
 : select ( out1 ... outN n -- i )
 	['] (select) locked ;
+
+: (select-timeout) ( out1...outN n ms -- i flag )
+	0 0 0 {: n ms dl ri ok :}
+	(CHANNEL-NOW) ms + to dl
+	begin
+		n (select-scan)
+		if
+			to ri
+			-1 to ok
+			-1
+		else
+			drop
+			(CHANNEL-NOW) dl >= if
+				-1
+			else
+				dl (CHANNEL-NOW) - (CHANNEL-WAIT-TIMEOUT)
+				if 0 else -1 then
+			then
+		then
+	until
+	n 0 do drop loop
+	ri ok ;
+
+: select-timeout ( out1...outN n ms -- i flag )
+	['] (select-timeout) locked ;
+
+: poll ( out1 ... outN n -- i flag )
+	0 select-timeout ;
 
 \ -- Float channel, only with the float capability --
 [DEFINED] F@ [IF]
@@ -588,4 +749,53 @@ variable ch-seq 0 ch-seq !
 
 : recv-float ( out -- ) ( F: -- r )
 	['] (recv-float) locked ;
+
+: (try-send-float) ( in -- in 0 | -1 ) ( F: r -- )
+	0 {: in st :}
+	in check-in to st
+	st ch-kind ch@ kind-float <> if
+		err-wrong-port throw
+	then
+	st ch-closed ch@ if err-closed throw then
+	st ch-cap ch@ 0> if
+		st ch-count ch@ st ch-cap ch@ < if
+			st float-tail
+			f!
+			st st ch-tail ch@ put-stamp
+			st bump-tail st bump-count
+			(CHANNEL-BROADCAST)
+			-1
+		else
+			in 0
+		then
+	else
+		in 0
+	then ;
+
+: try-send-float ( in -- in 0 | -1 ) ( F: r -- )
+	['] (try-send-float) locked ;
+
+: (try-recv-float) ( out -- flag ) ( F: -- r )
+	0 {: out st :}
+	out check-out to st
+	st ch-kind ch@ kind-float <> if
+		err-wrong-port throw
+	then
+	st ch-recv-active ch@ if
+		err-duplicate-recv throw
+	then
+	st ch-count ch@ 0> if
+		1 st ch-recv-active ch!
+		st float-head
+		f@
+		0 st ch-recv-active ch!
+		st bump-head st dec-count
+		(CHANNEL-BROADCAST)
+		-1
+	else
+		0
+	then ;
+
+: try-recv-float ( out -- flag ) ( F: -- r )
+	['] (try-recv-float) locked ;
 [THEN]
