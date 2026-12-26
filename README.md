@@ -29,12 +29,13 @@ DODO is Forth-first at the model level: API words, state, maths and policy live 
 - `platforms/sloth/c/` — Sloth C platform (`dodo.c`, `CMakeLists.txt`).
   - `dodo_common.h` — header-only base shared by the libraries: exposes the host C `int` type (`INTS`, `INT@`, `INT!`, `INTALIGNED`, `INTFIELD:`). Not a linkable library.
   - `libs/sdl3/` — SDL3-backed video, rendering, audio and input (the native SDL3 word vocabulary).
+  - `libs/sdl3_net/` — SDL_net 3 TCP stream sockets (the native `NET-...` SDK word vocabulary).
   - `libs/geninput/` — input generation from code (keyboard)
   - `libs/system/` — host shell and directory access.
   - `libs/concurrency/` — OS threads with independent Forth VMs.
-- `4th/dodo/` — cross-platform Forth layer (`graphics.4th`, `time.4th`, `input.4th`, `channels.4th`, `concurrency.4th`, `tx.4th`, `operators.4th`, `sources.4th`, `media.4th`, `sqlite.4th`, `examples/`, `channel_examples/`, `thread_examples/`, `tx_examples/`, `sources_examples/`, `media_examples/`, `sdl3_examples/`).
+- `4th/dodo/` — cross-platform Forth layer (`graphics.4th`, `time.4th`, `input.4th`, `net.4th`, `channels.4th`, `concurrency.4th`, `tx.4th`, `operators.4th`, `sources.4th`, `media.4th`, `sqlite.4th`, `examples/`, `channel_examples/`, `thread_examples/`, `tx_examples/`, `sources_examples/`, `media_examples/`, `sdl3_examples/`).
 - Concurrency/messaging is opt-in: programs that need threads, channels, transducers, operators or timers load it with `require dodo/messaging.4th`. Without that line none of those words or flock of threads is loaded; only the C concurrency library and its loader primitive remain in the host binary.
-- `tests/` — Forth smoke tests (`graphics.4th`, `display.4th`, `input.4th`, `channels.4th`, `concurrency.4th`, `tx.4th`, `operators.4th`, `sources.4th`).
+- `tests/` — Forth smoke tests (`graphics.4th`, `display.4th`, `input.4th`, `net.4th`, `channels.4th`, `concurrency.4th`, `tx.4th`, `operators.4th`, `sources.4th`).
 
 ### System (v1)
 
@@ -71,6 +72,24 @@ smartwatch, for example) the per-platform implementation of these words is
 responsible for reporting the missing capability: return `-1` from `SYSTEM`
 and `-37` from the directory words. Verified for now; a capability query is
 a follow-up.
+
+## Network (v1)
+
+An optional `network` capability; TCP stream sockets only, and the words exist
+only on hosts that link it. The native contract is the host SDK's own vocabulary
+(SDL_net functions as `NET-...` words directly). The shared layer in
+`4th/dodo/net.4th` defines DODO's words; none is an ANS Forth word:
+`NET-LISTEN ( port -- listener ior )`,
+`NET-ACCEPT ( listener -- stream ior )`,
+`NET-CONNECT ( c-addr u port -- stream ior )`,
+`NET-READ ( stream buf n -- got ior )`,
+`NET-WRITE ( stream buf n -- put ior )`,
+`NET-CLOSE ( stream -- ior )`,
+`NET-LISTENER-CLOSE ( listener -- ior )`.
+Handles are opaque cells; every word returns `ior` 0 on success and -1 on
+failure. `NET-ACCEPT` and `NET-READ` are non-blocking (0 with ior 0 means
+nothing pending/available); `NET-CONNECT` resolves and connects with a 5000 ms
+wait. No poll word is needed.
 
 ## Dependencies
 
